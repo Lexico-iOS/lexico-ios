@@ -1,0 +1,26 @@
+# Xcode
+DerivedData/
+build/
+*.xcresult
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.moved-aside
+.swiftpm/
+.build/
+
+# Signing and secrets: never commit these
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.p8
+.env
+.env.*
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+
+# macOS
+.DS_Store
