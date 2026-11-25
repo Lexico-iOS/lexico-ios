@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run SwiftLint
-        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 swiftlint lint --reporter github-actions-logging
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 lint --reporter github-actions-logging
 
   build-test:
     name: Build and unit tests
