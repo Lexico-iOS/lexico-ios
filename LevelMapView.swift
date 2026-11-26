@@ -14,6 +14,7 @@ struct LevelMapView: View {
     @State private var current = 1                 // index of the playable level
     @State private var stars: [Int: Int] = [0: 3]   // level index -> stars earned
     @State private var sheetOpen = false
+    @State private var storyOpen = false
     @State private var hop = 0                      // bumps on every completion: drives jump, confetti, haptic
     @State private var justDone: Int?
     @State private var bubble: String?
@@ -26,7 +27,8 @@ struct LevelMapView: View {
     private var lastIndex: Int { Map.levels.count - 1 }
     private var focusIndex: Int { min(current, lastIndex) }
 
-    var body: some View {
+    var body: some View 
+    
         ZStack {
             GeometryReader { geo in
                 let scale = geo.size.height / Map.size.height
@@ -60,7 +62,7 @@ struct LevelMapView: View {
                     .accessibilityAddTraits(.isButton)
                     .transition(.opacity)
 
-                LevelCard(level: Map.levels[current], onPlay: completeCurrent, onClose: closeSheet)
+                LevelCard(level: Map.levels[current], onPlay: play, onClose: closeSheet)
                     .padding(.bottom, 40)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -69,6 +71,14 @@ struct LevelMapView: View {
         .background(Color(hex: 0xE7F2DC))
         .sensoryFeedback(.success, trigger: hop)
         .sensoryFeedback(.selection, trigger: sheetOpen)
+        .fullScreenCover(isPresented: $storyOpen) {
+            LetterStoryView(letter: Map.levels[focusIndex].label,
+                            onFinish: { mistakes in
+                                storyOpen = false
+                                completeCurrent(earned: mistakes == 0 ? 3 : mistakes <= 2 ? 2 : 1)
+                            },
+                            onClose: { storyOpen = false })
+        }
     }
 
     // MARK: Map (drawn in fixed 2900 x 820 map units)
@@ -200,12 +210,15 @@ struct LevelMapView: View {
         say(nil)
     }
 
-    // shortcut: PLAY completes the level instantly; call this when the real lesson finishes, with its real star count.
-    private func completeCurrent() {
+    private func play() {
+        if Map.levels[current].kind == .letter { storyOpen = true } else { completeCurrent() }
+    }
+
+    // shortcut: checkpoints and the trophy complete instantly with 3 stars; give them their own lesson when it exists.
+    private func completeCurrent(earned: Int = 3) {
         let i = current
         guard i <= lastIndex else { return }
         let level = Map.levels[i]
-        let earned = level.kind == .letter && i % 4 == 2 ? 2 : 3
 
         withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { sheetOpen = false }
         stars[i] = earned
