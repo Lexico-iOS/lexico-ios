@@ -24,3 +24,8 @@ fastlane/test_output
 
 # macOS
 .DS_Store
+
+# Local secrets
+Dyslexic/Config/Secrets.swift
+.venv/
+sarvam_test.wav
