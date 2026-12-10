@@ -1,21 +1,9 @@
-// 10 · Picture Puzzle
-// Figma: Frame 20 (page "version 2"), with its right answer (Frame 29) and wrong answer
-// (Frame 65) as the same springy sheets used in Listen & Match.
-//
-// "Which one starts with D?" Three picture cards; tapping a card picks it (and says the word),
-// "Check" checks it. Three rounds: Dog / Van / Lion, Duck / Cat / Sun, Drum / Apple / Fish.
-// • Right: the card turns green and pops, the boy hops, "Correct! · N right so far".
-// • Wrong: the card wiggles and goes soft pink, a friendly "Oops! Not this time" sheet.
-// • Lives: hidden at first; the first mistake is free, then each mistake takes one heart.
-
 import SwiftUI
 
 struct PicturePuzzleView: View {
     enum Feedback: Equatable { case right, wrong }
 
-    /// Lets the 11 / 12 screens open straight on the right or wrong state.
     var startWith: Feedback? = nil
-    /// Called after the last round (used by the learning journey).
     var onFinish: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -48,9 +36,7 @@ struct PicturePuzzleView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let portrait = geo.size.height > geo.size.width
-            let s = portrait ? min(geo.size.width / 1024, geo.size.height / 1366)
-                             : min(geo.size.width / 1366, geo.size.height / 1024)
+            let s = min(geo.size.width / 1366, geo.size.height / 1024)
             ZStack(alignment: .bottom) {
                 Palette.background.ignoresSafeArea()
 
@@ -59,7 +45,7 @@ struct PicturePuzzleView: View {
                         .padding(.horizontal, 32 * s)
                         .padding(.top, 24 * s)
                     header(s)
-                        .padding(.leading, portrait ? 50 * s : 100 * s)
+                        .padding(.leading, 100 * s)
                         .padding(.top, 6 * s)
                     Spacer(minLength: 0)
                     cardsRow(s)
@@ -68,7 +54,7 @@ struct PicturePuzzleView: View {
                         Spacer()
                         checkButton(s)
                     }
-                    .padding(.horizontal, portrait ? 50 * s : 118 * s)
+                    .padding(.horizontal, 118 * s)
                     .padding(.top, 50 * s)
                     Spacer(minLength: 0)
                     Color.clear.frame(height: 120 * s)
@@ -96,8 +82,6 @@ struct PicturePuzzleView: View {
         .task { start() }
         .onDisappear { speech.stop() }
     }
-
-    // MARK: - Pieces
 
     private func topBar(_ s: CGFloat) -> some View {
         HStack {
@@ -217,8 +201,6 @@ struct PicturePuzzleView: View {
         .animation(.spring(duration: 0.3), value: ready)
     }
 
-    // MARK: - Flow
-
     private func start() {
         cards = Self.rounds[0].shuffled()
         var lines = ["Which one starts with D?"]
@@ -243,7 +225,7 @@ struct PicturePuzzleView: View {
         } else {
             shake += 1
             if !heartsVisible {
-                heartsVisible = true                 // first mistake is free
+                heartsVisible = true
             } else {
                 withAnimation(.spring(duration: 0.4, bounce: 0.5)) { hearts = max(hearts - 1, 0) }
             }
@@ -271,8 +253,6 @@ struct PicturePuzzleView: View {
         }
     }
 }
-
-// MARK: - Card
 
 private struct PictureCard: View {
     enum CardState { case normal, picked, right, wrong, quiet }

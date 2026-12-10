@@ -1,22 +1,7 @@
-// 04 · Learning Path
-// Figma: Frame 126 (page "version 2")
-//
-// The child's home map for Unit 1: a winding road through the letters (B, D, E, F, a checkpoint,
-// then G, I, K), green on the left and peach on the right.
-// • Letter stops are chunky, toy-like buttons: a thick base, a glossy top and a big letter.
-//   Done = coral with three stars. Now = blue, bouncing gently with a pulsing ring and a
-//   "Start!" tag. Locked = soft beige with a small padlock.
-// • Tapping the current letter starts its lesson. Done letters cheer; locked ones wiggle and the
-//   voice says which letter to finish first.
-// • Progress comes from `LearningProgress` (D turns into a done stop after its lesson).
-
 import SwiftUI
 
 struct LearningPathView: View {
-    /// Starts the lesson for a letter (set by the learning journey). Without it, D plays the short
-    /// letter-D video (Components/LetterVideo.swift) and then opens the story.
     var onStartLetter: ((Character) -> Void)? = nil
-    /// Shows a "‹" back button in the top-left corner (used by the journey to go back to "Who's using?").
     var onBack: (() -> Void)? = nil
 
     @State private var progress = LearningProgress.shared
@@ -29,10 +14,9 @@ struct LearningPathView: View {
 
     private static var introShown = false
 
-    /// Stops along the road, in the 1366 × 1024 design space.
     private struct Stop: Identifiable {
         let id: Int
-        let letter: Character?          // nil = checkpoint
+        let letter: Character?
         let point: CGPoint
     }
     private static let stops: [Stop] = [
@@ -65,7 +49,6 @@ struct LearningPathView: View {
                             .animation(.spring(duration: 0.55, bounce: 0.45).delay(Double(stop.id) * 0.06), value: appeared)
                     }
 
-                    // Animated boy from Components/Mascot.swift: breathes, blinks, waves; tap him and he hops.
                     Mascot(.boy, isPaused: openStory)
                         .frame(height: 200 * s)
                         .position(x: 200 * s, y: 924 * s)
@@ -85,7 +68,7 @@ struct LearningPathView: View {
         .ignoresSafeArea()
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $openStory) {
-            PlayVideoFirst(video: "letter-d") { StoryView() }
+            StoryView()
         }
         .activityIntro($showIntro,
                        message: "Tap D to start your lesson!",
@@ -97,13 +80,10 @@ struct LearningPathView: View {
         .onDisappear { speech.stop() }
     }
 
-    /// Index of the last stop the green "done" road reaches.
     private var doneRoadIndex: Int {
         let currentStop = Self.stops.firstIndex { $0.letter == progress.current } ?? Self.stops.count - 1
         return currentStop
     }
-
-    // MARK: - Stops
 
     @ViewBuilder
     private func stopView(_ stop: Stop, s: CGFloat) -> some View {
@@ -132,15 +112,17 @@ struct LearningPathView: View {
                 speech.say("Letter \(letter) is coming soon!")
             }
         case .done:
-            cheer[letter, default: 0] += 1
-            speech.say("You finished \(letter)! Great job!")
+            if letter == "D" {
+                if let onStartLetter { onStartLetter(letter) } else { openStory = true }
+            } else {
+                cheer[letter, default: 0] += 1
+                speech.say("You finished \(letter)! Great job!")
+            }
         case .locked:
             wiggle[letter, default: 0] += 1
             if let now = progress.current { speech.say("Finish \(now) first!") }
         }
     }
-
-    // MARK: - Top bar
 
     private func unitCard(_ s: CGFloat) -> some View {
         HStack(spacing: 16 * s) {
@@ -189,9 +171,6 @@ struct LearningPathView: View {
     }
 }
 
-// MARK: - Letter stop
-
-/// A chunky, toy-like letter button: thick coloured base, glossy top, big rounded letter.
 private struct LetterStop: View {
     enum State { case done, now, locked }
 
@@ -217,12 +196,10 @@ private struct LetterStop: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                // Soft ground shadow
                 Ellipse().fill(Color.black.opacity(0.10))
                     .frame(width: size * s * 0.9, height: size * s * 0.22)
                     .offset(y: size * s * 0.52)
 
-                // Pulsing ring around the current stop
                 if state == .now {
                     Circle()
                         .stroke(colors.bottom.opacity(0.45), lineWidth: 8 * s)
@@ -232,18 +209,15 @@ private struct LetterStop: View {
                         .animation(.easeOut(duration: 1.4).repeatForever(autoreverses: false), value: pulse)
                 }
 
-                // Thick side (3D)
                 Circle().fill(colors.side)
                     .frame(width: size * s, height: size * s)
                     .offset(y: 10 * s)
-                // Top
                 Circle()
                     .fill(LinearGradient(colors: [colors.top, colors.bottom], startPoint: .top, endPoint: .bottom))
                     .frame(width: size * s, height: size * s)
                     .overlay(
                         Circle().strokeBorder(.white.opacity(state == .locked ? 0.6 : 0.35), lineWidth: 4 * s)
                     )
-                // Shine
                 Ellipse()
                     .fill(.white.opacity(state == .locked ? 0.55 : 0.45))
                     .frame(width: size * s * 0.42, height: size * s * 0.2)
@@ -298,7 +272,6 @@ private struct LetterStop: View {
             .contentShape(Circle())
         }
         .buttonStyle(Press())
-        // The current stop bounces gently; others cheer or wiggle when tapped.
         .phaseAnimator(state == .now ? [0.0, 1.0] : [0.0]) { content, p in
             content.offset(y: -8 * s * p)
         } animation: { _ in .easeInOut(duration: 0.9) }
@@ -357,10 +330,6 @@ private struct CheckpointStop: View {
     }
 }
 
-// MARK: - Map pieces
-
-/// The road: a soft green band with a dashed white middle line; the part already travelled is a
-/// deeper green.
 private struct Road: View {
     let points: [CGPoint]
     let doneUpTo: Int
@@ -379,7 +348,6 @@ private struct Road: View {
         .allowsHitTesting(false)
     }
 
-    /// A smooth curve through the points (Catmull-Rom turned into Bézier curves).
     private func path(upTo last: Int) -> Path {
         var p = Path()
         let pts = points.map { CGPoint(x: $0.x * s, y: $0.y * s) }
@@ -426,7 +394,6 @@ private struct MapBackground: View {
                     Palette.leftZone.frame(width: geo.size.width * 0.573)
                     Palette.rightZone
                 }
-                // Soft hills along the bottom
                 Path { p in
                     let w = geo.size.width, h = geo.size.height
                     p.move(to: CGPoint(x: 0, y: h * 0.9))

@@ -1,30 +1,12 @@
-// 06 · Letter Intro
-// Figma: Frame 104 (page "version 2")
-//
-// Meet the letter D.
-// • Left: a big "D d" (green, the letter of the day). Tap either letter to hear its name;
-//   the round speaker under them plays the letter's sound, "duh".
-// • Right: the boy asks "Can you say Dog?" (tap the bubble to hear it), and the word card shows
-//   the dog, "Dog" (D in green) and "D for Dog"; its speaker says "D for dog".
-// • On opening, the voice walks through it once, lighting up each part as it is spoken:
-//   "This is the letter D." → "D says duh." → "D for dog." → "Can you say dog?"
-//   Any tap stops the walk-through and plays what was tapped.
-// • "Let's play!" goes on to Listen & Match.
-//
-// Dog picture: add a clean (un-watermarked) image to Assets named "DogPicture" and it is used
-// automatically; until then a friendly placeholder is shown.
-
 import SwiftUI
 import UIKit
 
 struct LetterIntroView: View {
-    /// Called by "Let's play!" (used by the learning journey). Without it, it opens Listen & Match.
     var onFinish: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var speech = SpeechService.shared
 
-    /// Which part the voice is talking about (it gets a soft glow and a little lift).
     @State private var focus: Part?
     @State private var flow: Task<Void, Never>?
     @State private var bounceBig = 0
@@ -45,42 +27,24 @@ struct LetterIntroView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let portrait = geo.size.height > geo.size.width
-            let s = portrait ? min(geo.size.width / 1024, geo.size.height / 1366)
-                             : min(geo.size.width / 1366, geo.size.height / 1024)
+            let s = min(geo.size.width / 1366, geo.size.height / 1024)
             ZStack {
                 Palette.background.ignoresSafeArea()
-                // Soft green shape behind the letter card, as in Figma.
                 Circle()
                     .fill(Palette.cardGreen.opacity(0.7))
                     .frame(width: 620 * s, height: 620 * s)
                     .position(x: -150 * s, y: geo.size.height * 0.62)
 
-                if portrait {
-                    // Portrait: letters on top, then the boy with his question, the word card and
-                    // "Let's play!" stacked underneath.
-                    ZStack(alignment: .topLeading) {
-                        backButton(s).offset(x: 36 * s, y: 52 * s)
-                        letterCard(s, size: CGSize(width: 896, height: 560), circle: 470, font: 320)
-                            .offset(x: 64 * s, y: 130 * s)
-                        boy(s).offset(x: 110 * s, y: 712 * s)
-                        bubble(s).offset(x: 290 * s, y: 808 * s)
-                        wordCard(s, size: CGSize(width: 896, height: 220)).offset(x: 64 * s, y: 1004 * s)
-                        playButton(s).offset(x: 630 * s, y: 1248 * s)
-                    }
-                    .frame(width: 1024 * s, height: 1366 * s, alignment: .topLeading)
-                } else {
-                    ZStack(alignment: .topLeading) {
-                        backButton(s).offset(x: 38 * s, y: 66 * s)
-                        letterCard(s, size: CGSize(width: 653, height: 803), circle: 552, font: 390)
-                            .offset(x: 74 * s, y: 161 * s)
-                        boy(s).offset(x: 832 * s, y: 52 * s)
-                        bubble(s).offset(x: 985 * s, y: 217 * s)
-                        wordCard(s, size: CGSize(width: 565, height: 468)).offset(x: 775 * s, y: 379 * s)
-                        playButton(s).offset(x: 1013 * s, y: 895 * s)
-                    }
-                    .frame(width: 1366 * s, height: 1024 * s, alignment: .topLeading)
+                ZStack(alignment: .topLeading) {
+                    backButton(s).offset(x: 38 * s, y: 66 * s)
+                    letterCard(s, size: CGSize(width: 653, height: 803), circle: 552, font: 390)
+                        .offset(x: 74 * s, y: 161 * s)
+                    boy(s).offset(x: 832 * s, y: 52 * s)
+                    bubble(s).offset(x: 985 * s, y: 217 * s)
+                    wordCard(s, size: CGSize(width: 565, height: 468)).offset(x: 775 * s, y: 379 * s)
+                    playButton(s).offset(x: 1013 * s, y: 895 * s)
                 }
+                .frame(width: 1366 * s, height: 1024 * s, alignment: .topLeading)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -92,8 +56,6 @@ struct LetterIntroView: View {
             speech.stop()
         }
     }
-
-    // MARK: - Left: the letters
 
     private func letterCard(_ s: CGFloat, size: CGSize, circle: CGFloat, font: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
@@ -158,7 +120,6 @@ struct LetterIntroView: View {
         .animation(.spring(duration: 0.5, bounce: 0.3), value: focus)
     }
 
-    /// Light green capital D with a darker green edge, as in Figma.
     private func capitalD(_ s: CGFloat, font: CGFloat) -> some View {
         ZStack {
             Text("D")
@@ -171,7 +132,6 @@ struct LetterIntroView: View {
         }
     }
 
-    /// Round speaker that plays the letter's sound ("duh").
     private func soundButton(_ s: CGFloat) -> some View {
         let active = focus == .sound
         return Button { tap(.sound, line: Self.letterSound) } label: {
@@ -188,8 +148,6 @@ struct LetterIntroView: View {
         .buttonStyle(PressStyle())
         .accessibilityLabel("Hear the sound of D")
     }
-
-    // MARK: - Right: boy, bubble, word card, play
 
     private func boy(_ s: CGFloat) -> some View {
         Image("BoyMascot")
@@ -332,7 +290,6 @@ struct LetterIntroView: View {
             }
         }
         .buttonStyle(PressStyle())
-        // Once the walk-through has finished, the button breathes gently to invite a tap.
         .phaseAnimator(introDone ? [0.0, 1.0] : [0.0]) { content, phase in
             content.scaleEffect(1 + 0.04 * phase)
         } animation: { _ in .easeInOut(duration: 1.0) }
@@ -352,9 +309,6 @@ struct LetterIntroView: View {
         .accessibilityLabel("Back")
     }
 
-    // MARK: - Voice
-
-    /// The walk-through when the screen opens.
     private func introduce() async {
         speech.prefetch(lines: Self.introLines + [Self.letterName, Self.letterSound, Self.dogLine])
         try? await Task.sleep(for: .seconds(0.6))
@@ -389,7 +343,6 @@ struct LetterIntroView: View {
         tap(.letters, line: Self.letterName)
     }
 
-    /// Plays what was tapped (stopping the walk-through) and lights that part while it speaks.
     private func tap(_ part: Part, line: String) {
         stopIntro()
         focus = part
@@ -411,9 +364,6 @@ struct LetterIntroView: View {
     }
 }
 
-// MARK: - Pieces
-
-/// Speech bubble with a small tail on the left, pointing at the boy.
 private struct BubbleShape: Shape {
     var tail: CGFloat
     func path(in rect: CGRect) -> Path {
