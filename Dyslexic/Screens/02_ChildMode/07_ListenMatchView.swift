@@ -1,27 +1,9 @@
-// 07 · Listen & Match
-// Figma: Frame 18 (page "version 2"), with its right answer (Frame 63) and wrong answer
-// (Frame 19) shown as sheets that spring up from the bottom.
-//
-// The voice plays a letter sound ("duh"); the child taps the letter that makes it.
-// • Right: the tile turns green and pops with sparkles, the boy hops, and a green sheet springs
-//   up: "Correct! · N right so far · Next task".
-// • Wrong: the tile wiggles and goes soft pink, the boy scratches his head, and a playful pink
-//   sheet bounces up: "Oops! Not this time · Listen again — you've got this! · Try Again".
-//   Nothing judgy: no red crosses, a friendly face, a gentle wobble.
-// • Lives: hidden at first. The first mistake costs nothing (the hearts pop in); after that
-//   each mistake takes one heart.
-// • Three rounds: d (d e c o), a (a e c o), and d among its mirror letters (b d p q).
-//   After the last round "Next task" goes on to Picture Puzzle.
-// The green progress bar and the "Checkpoint 1" pill from Figma are left out for now.
-
 import SwiftUI
 
 struct ListenMatchView: View {
     enum Feedback: Equatable { case right, wrong }
 
-    /// Lets the 08 / 09 screens open straight on the right or wrong state.
     var startWith: Feedback? = nil
-    /// Called after the last round (used by the learning journey).
     var onFinish: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -46,16 +28,13 @@ struct ListenMatchView: View {
         Round(target: "a", options: ["a", "e", "c", "o"]),
         Round(target: "d", options: ["b", "d", "p", "q"]),
     ]
-    /// How each letter's sound is written for the voice.
     private static let sounds = ["a": "ah", "b": "buh", "c": "kuh", "d": "duh", "e": "eh", "o": "oh", "p": "puh", "q": "kwuh"]
 
     private var current: Round { Self.rounds[round] }
 
     var body: some View {
         GeometryReader { geo in
-            let portrait = geo.size.height > geo.size.width
-            let s = portrait ? min(geo.size.width / 1024, geo.size.height / 1366)
-                             : min(geo.size.width / 1366, geo.size.height / 1024)
+            let s = min(geo.size.width / 1366, geo.size.height / 1024)
             ZStack(alignment: .bottom) {
                 Palette.background.ignoresSafeArea()
 
@@ -65,15 +44,10 @@ struct ListenMatchView: View {
                         .padding(.top, 24 * s)
                     header(s)
                         .padding(.top, 10 * s)
-                        .padding(.leading, portrait ? 60 * s : 120 * s)
+                        .padding(.leading, 120 * s)
                     Spacer(minLength: 0)
-                    if portrait {
-                        VStack(spacing: 70 * s) { bigListenButton(s).introTarget(); tiles(s) }
-                    } else {
-                        HStack(spacing: 170 * s) { bigListenButton(s).introTarget(); tiles(s) }
-                    }
+                    HStack(spacing: 170 * s) { bigListenButton(s).introTarget(); tiles(s) }
                     Spacer(minLength: 0)
-                    // Room for the feedback sheet so it never covers the tiles.
                     Color.clear.frame(height: 150 * s)
                 }
                 .frame(maxWidth: .infinity)
@@ -106,8 +80,6 @@ struct ListenMatchView: View {
         }
     }
 
-    // MARK: - Top bar & header
-
     private func topBar(_ s: CGFloat) -> some View {
         HStack(spacing: 18 * s) {
             Button { dismiss() } label: {
@@ -123,7 +95,6 @@ struct ListenMatchView: View {
 
             Spacer()
 
-            // Hearts keep their space but stay hidden until the first (free) mistake.
             HStack(spacing: 10 * s) {
                 ForEach(0..<3, id: \.self) { i in
                     Image(systemName: i < hearts ? "heart.fill" : "heart")
@@ -199,8 +170,6 @@ struct ListenMatchView: View {
         }
     }
 
-    // MARK: - Listen button & tiles
-
     private func bigListenButton(_ s: CGFloat) -> some View {
         Button(action: playSound) {
             VStack(spacing: 10 * s) {
@@ -240,7 +209,7 @@ struct ListenMatchView: View {
                 }
             }
         }
-        .id(round)   // fresh tiles each round
+        .id(round)
         .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 
@@ -248,8 +217,6 @@ struct ListenMatchView: View {
         guard picked == letter, let feedback else { return feedback == nil ? .normal : .quiet }
         return feedback == .right ? .right : .wrong
     }
-
-    // MARK: - Flow
 
     private func start() async {
         var lines: [String] = []
@@ -259,7 +226,6 @@ struct ListenMatchView: View {
         }
         speech.prefetch(lines: lines)
         if let startWith {
-            // 08 / 09 previews: show that state straight away.
             picked = startWith == .right ? current.target : current.options.first { $0 != current.target }
             if startWith == .wrong { heartsVisible = true; hearts = 2 } else { rightCount = 1 }
             feedback = startWith
@@ -290,7 +256,7 @@ struct ListenMatchView: View {
         } else {
             shake += 1
             if !heartsVisible {
-                heartsVisible = true          // first mistake is free
+                heartsVisible = true
             } else {
                 withAnimation(.spring(duration: 0.4, bounce: 0.5)) { hearts = max(hearts - 1, 0) }
             }
@@ -343,8 +309,6 @@ struct ListenMatchView: View {
     private func rightLine(_ l: String) -> String { "Yes! \(l) says \(Self.sounds[l] ?? l)!" }
     private func wrongLine(_ l: String) -> String { "Oopsie! That one is \(l). Let's listen again!" }
 }
-
-// MARK: - Letter tile
 
 private struct LetterOption: View {
     enum TileState { case normal, right, wrong, quiet }
@@ -429,7 +393,6 @@ private struct BoyMove {
     var tilt: Double = 0
 }
 
-/// Little stars that burst out of the right tile.
 private struct Sparkles: View {
     let s: CGFloat
     @State private var go = false

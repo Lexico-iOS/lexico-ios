@@ -1,16 +1,9 @@
-// 19 · Letter Complete
-// Figma: Frame 125 (page "version 2")
-//
-// "You learned D!" — the celebration at the end of the D lesson: slowly turning sun-rays, three
-// stars popping in, falling confetti, the boy hopping next to a big green D tile, and the voice
-// cheering. "Try again" replays the lesson; "Continue" goes back to the Learning Path, where D
-// now shows as done.
-
 import SwiftUI
 
 struct LetterCompleteView: View {
     var letter: Character = "D"
     var word = "Dog"
+    var starsEarned = 3
     var onTryAgain: (() -> Void)? = nil
     var onContinue: (() -> Void)? = nil
 
@@ -22,9 +15,7 @@ struct LetterCompleteView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let portrait = geo.size.height > geo.size.width
-            let s = portrait ? min(geo.size.width / 1024, geo.size.height / 1366)
-                             : min(geo.size.width / 1366, geo.size.height / 1024)
+            let s = min(geo.size.width / 1366, geo.size.height / 1024)
             ZStack {
                 Color(hex: 0xF6F1E6).ignoresSafeArea()
                 RoundedRectangle(cornerRadius: 44 * s, style: .continuous)
@@ -32,7 +23,6 @@ struct LetterCompleteView: View {
                     .padding(28 * s)
                     .ignoresSafeArea()
 
-                // Big soft circle with slowly turning rays.
                 ZStack {
                     Rays()
                         .fill(.white.opacity(0.35))
@@ -92,7 +82,7 @@ struct LetterCompleteView: View {
 
                     HStack(spacing: 18 * s) {
                         statPill(icon: "star.fill", tint: Color(hex: 0xF2B93B), value: "+20", label: "points", s: s)
-                        statPill(icon: "checkmark.seal.fill", tint: Palette.green, value: "3", label: "stars earned", s: s)
+                        statPill(icon: "checkmark.seal.fill", tint: Palette.green, value: "\(starsEarned)", label: starsEarned == 1 ? "star earned" : "stars earned", s: s)
                     }
                     .padding(.top, 26 * s)
                     .opacity(shown ? 1 : 0)
@@ -136,7 +126,7 @@ struct LetterCompleteView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sensoryFeedback(.success, trigger: shown)
         .task {
-            LearningProgress.shared.complete(letter)
+            LearningProgress.shared.complete(letter, stars: starsEarned)
             try? await Task.sleep(for: .seconds(0.2))
             shown = true
             spin = true
@@ -149,10 +139,13 @@ struct LetterCompleteView: View {
     private func stars(_ s: CGFloat) -> some View {
         HStack(alignment: .bottom, spacing: 26 * s) {
             ForEach(0..<3, id: \.self) { i in
+                let earned = i < starsEarned
                 Image(systemName: "star.fill")
                     .font(.system(size: TextSize.scaled((i == 1 ? 78 : 58) * s)))
-                    .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFFD860), Color(hex: 0xF2A93B)], startPoint: .top, endPoint: .bottom))
-                    .shadow(color: Color(hex: 0xC98A1C).opacity(0.4), radius: 0, y: 4 * s)
+                    .foregroundStyle(earned
+                        ? LinearGradient(colors: [Color(hex: 0xFFD860), Color(hex: 0xF2A93B)], startPoint: .top, endPoint: .bottom)
+                        : LinearGradient(colors: [Color(hex: 0xDCD6CB), Color(hex: 0xC9C2B5)], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: (earned ? Color(hex: 0xC98A1C) : Color(hex: 0xA69E90)).opacity(0.4), radius: 0, y: 4 * s)
                     .offset(y: i == 1 ? -16 * s : 0)
                     .scaleEffect(shown ? 1 : 0.1)
                     .rotationEffect(.degrees(shown ? 0 : -60))
@@ -207,7 +200,6 @@ struct LetterCompleteView: View {
     }
 }
 
-/// Sun-rays: wedges around the centre.
 private struct Rays: Shape {
     func path(in r: CGRect) -> Path {
         var p = Path()
@@ -223,7 +215,6 @@ private struct Rays: Shape {
     }
 }
 
-/// Confetti that drifts down once when the screen appears.
 private struct Confetti: View {
     let trigger: Bool
     var body: some View {

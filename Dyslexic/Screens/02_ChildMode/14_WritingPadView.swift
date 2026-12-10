@@ -1,29 +1,8 @@
-// 14 · Writing Pad
-// Figma: Frame 25 (page "version 2"), redesigned as a free writing page for kids.
-//
-// A free page that comes after each letter: the child can write anything.
-// • A spiral-bound notebook page fills the screen, with handwriting lines (solid top line,
-//   dashed middle, solid baseline) and a few doodles in the corners.
-// • A "pencil case" tray holds the only tools: a big Pencil, a pink Eraser, and three thickness
-//   blobs. Pencil and eraser each remember their own thickness.
-//   Undo ("Oops") is there too.
-// • Many pages, like a real notepad: every page keeps its writing. A folded corner at the bottom
-//   right ("New page" / "Next") invites the child to turn the page; the page lifts up over the
-//   spiral rings with a smooth flip. "Page 2 / 3" with arrows lets them look back.
-// • The boy says hello; "Done!" celebrates the child's writing with stars (no checking — there
-//   is no right answer on a free page).
-// • The tray sits on the left in landscape (away from a right hand) and along the bottom in
-//   portrait. Apple Pencil: with "Only Draw with Apple Pencil" on, a resting hand leaves no
-//   marks. On the simulator the mouse can draw.
-
 import PencilKit
 import SwiftUI
 
 struct WritingPadView: View {
-    /// A letter to practise (the D lesson uses "D"): each row starts with a faint grey model to
-    /// copy. Nil = a free page.
     var guideLetter: Character? = nil
-    /// Called after "Done!" (used by the learning journey).
     var onFinish: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -31,7 +10,6 @@ struct WritingPadView: View {
     @State private var speech = SpeechService.shared
     @State private var celebrate = 0
     @State private var bubbleShown = true
-    /// The page that is turning (a picture of it), and how far it has turned (0 = flat, 1 = gone).
     @State private var flip: FlipSheet?
     @State private var flipProgress = 0.0
     @State private var showIntro = false
@@ -40,24 +18,15 @@ struct WritingPadView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let portrait = geo.size.height > geo.size.width
-            let s = portrait ? min(geo.size.width / 1024, geo.size.height / 1366)
-                             : min(geo.size.width / 1366, geo.size.height / 1024)
+            let s = min(geo.size.width / 1366, geo.size.height / 1024)
             ZStack {
                 KidsBackground()
 
                 VStack(spacing: 14 * s) {
                     header(s)
-                    if portrait {
-                        VStack(spacing: 16 * s) {
-                            notebook(s).introTarget()
-                            tray(s, vertical: false)
-                        }
-                    } else {
-                        HStack(spacing: 18 * s) {
-                            tray(s, vertical: true)
-                            notebook(s).introTarget()
-                        }
+                    HStack(spacing: 18 * s) {
+                        tray(s)
+                        notebook(s).introTarget()
                     }
                 }
                 .padding(.horizontal, 24 * s)
@@ -82,7 +51,7 @@ struct WritingPadView: View {
             speech.prefetch(lines: ["Let's write! You can write anything you like."] + Self.praise)
             if guideLetter != nil {
                 bubbleShown = false
-                showIntro = true          // the intro explains the D page
+                showIntro = true
                 return
             }
             try? await Task.sleep(for: .seconds(0.5))
@@ -94,8 +63,6 @@ struct WritingPadView: View {
                        icon: "pencil.tip") {}
         .onDisappear { speech.stop() }
     }
-
-    // MARK: - Header
 
     private func header(_ s: CGFloat) -> some View {
         HStack(spacing: 16 * s) {
@@ -123,7 +90,6 @@ struct WritingPadView: View {
 
             Spacer(minLength: 8 * s)
 
-            // The boy cheers the child on; his bubble hides once writing starts.
             HStack(spacing: 6 * s) {
                 if bubbleShown {
                     Text("Write anything you like!")
@@ -177,11 +143,9 @@ struct WritingPadView: View {
         }
     }
 
-    // MARK: - Pencil case tray
-
     @ViewBuilder
-    private func tray(_ screenScale: CGFloat, vertical: Bool) -> some View {
-        let s = screenScale * 0.87      // the tray is a little smaller than the rest
+    private func tray(_ screenScale: CGFloat) -> some View {
+        let s = screenScale * 0.87
         let tools = Group {
             ToolTile(kind: .pen, selected: pad.tool == .pen, s: s) { pad.tool = .pen }
             ToolTile(kind: .eraser, selected: pad.tool == .eraser, s: s) { pad.tool = .eraser }
@@ -194,24 +158,12 @@ struct WritingPadView: View {
             ActionTile(icon: "doc.badge.plus", title: "New page", enabled: canAddPage, s: s) { turn(to: pad.pageCount) }
         }
 
-        let content = Group {
-            if vertical {
-                VStack(spacing: 14 * s) {
-                    tools
-                    TrayDivider(vertical: false, s: s)
-                    VStack(spacing: 10 * s) { sizes }
-                    TrayDivider(vertical: false, s: s)
-                    actions
-                }
-            } else {
-                HStack(spacing: 14 * s) {
-                    tools
-                    TrayDivider(vertical: true, s: s)
-                    HStack(spacing: 10 * s) { sizes }
-                    TrayDivider(vertical: true, s: s)
-                    actions
-                }
-            }
+        let content = VStack(spacing: 14 * s) {
+            tools
+            TrayDivider(s: s)
+            VStack(spacing: 10 * s) { sizes }
+            TrayDivider(s: s)
+            actions
         }
         content
             .padding(16 * s)
@@ -228,24 +180,19 @@ struct WritingPadView: View {
             .animation(.spring(duration: 0.35, bounce: 0.35), value: pad.size)
     }
 
-    // MARK: - Notebook page
-
     private func notebook(_ s: CGFloat) -> some View {
         GeometryReader { box in
             ZStack(alignment: .top) {
-                // Paper
                 RoundedRectangle(cornerRadius: 30 * s, style: .continuous)
                     .fill(Palette.paper)
                     .shadow(color: .black.opacity(0.08), radius: 14 * s, y: 6 * s)
 
-                // Coloured cover strip with spiral rings
                 SpiralTop(s: s)
 
                 ZStack {
                     HandwritingLines(s: s, guide: guideLetter)
                         .padding(.leading, 70 * s)
                         .padding(.trailing, 30 * s)
-                    // Red margin line, like a school notebook
                     Rectangle()
                         .fill(Palette.margin.opacity(0.55))
                         .frame(width: 2.5 * s)
@@ -256,15 +203,12 @@ struct WritingPadView: View {
                 .padding(.top, 58 * s)
                 .allowsHitTesting(false)
 
-                // The live page. While a page turns it is swapped for pictures (the live canvas
-                // always draws on top, so it would show through the turning page).
                 WritingPadCanvas(pad: pad)
                     .padding(.top, 58 * s)
                     .clipShape(RoundedRectangle(cornerRadius: 30 * s, style: .continuous))
                     .opacity(flip == nil ? 1 : 0)
                     .accessibilityLabel("Writing page \(pad.current + 1). Write anything you like.")
 
-                // The page that is turning, lifted over the rings.
                 if let flip {
                     PageSheet(image: flip.under, s: s, guide: guideLetter)
                         .frame(width: box.size.width, height: max(box.size.height - 58 * s, 1))
@@ -283,11 +227,9 @@ struct WritingPadView: View {
                         .allowsHitTesting(false)
                 }
 
-                // Rings stay on top so the turning page looks bound to them.
                 SpiralTop(s: s)
                     .opacity(flip == nil ? 0 : 1)
 
-                // Page controls along the bottom of the page.
                 VStack {
                     Spacer()
                     HStack(alignment: .bottom) {
@@ -311,8 +253,6 @@ struct WritingPadView: View {
         }
     }
 
-    // MARK: - Actions
-
     private func done() {
         celebrate += 1
         speech.say(Self.praise[(celebrate - 1) % Self.praise.count])
@@ -324,14 +264,9 @@ struct WritingPadView: View {
         }
     }
 
-    /// A new page can be added unless the child is already on an empty last page.
     private var canAddPage: Bool { !(pad.current == pad.pageCount - 1 && pad.isEmpty) && pad.pageCount < WritingPad.maxPages }
     private var canTurnForward: Bool { pad.current < pad.pageCount - 1 || canAddPage }
 
-    /// Turns to page `index` (the page after the last one is a new, empty page).
-    /// Forward: the current page lifts up over the rings, showing the next one underneath.
-    /// Back: the earlier page comes down over the current one. Pictures of the pages are used for
-    /// the turn, so it stays smooth however much is written.
     private func turn(to index: Int) {
         guard flip == nil, index >= 0, index <= pad.pageCount, index != pad.current else { return }
         if index == pad.pageCount, !canAddPage { return }
@@ -353,9 +288,6 @@ struct WritingPadView: View {
     }
 }
 
-// MARK: - Model
-
-/// The page's PencilKit canvas and the few tools a child needs.
 @Observable
 final class WritingPad: NSObject, PKCanvasViewDelegate {
     enum Tool { case pen, eraser }
@@ -368,10 +300,8 @@ final class WritingPad: NSObject, PKCanvasViewDelegate {
     }
 
     var tool: Tool = .pen { didSet { applyTool() } }
-    /// Each tool keeps its own thickness.
     private(set) var penSize: Size = .medium
     private(set) var eraserSize: Size = .medium
-    /// The thickness of the tool in hand.
     var size: Size {
         get { tool == .pen ? penSize : eraserSize }
         set {
@@ -382,7 +312,6 @@ final class WritingPad: NSObject, PKCanvasViewDelegate {
     private(set) var canUndo = false
     private(set) var isEmpty = true
 
-    /// Every page's writing (the page on screen lives in the canvas while it is shown).
     @ObservationIgnored private var pages: [PKDrawing] = [PKDrawing()]
     private(set) var current = 0
     private(set) var pageCount = 1
@@ -401,14 +330,13 @@ final class WritingPad: NSObject, PKCanvasViewDelegate {
         canvas.isScrollEnabled = false
         canvas.delegate = self
         #if targetEnvironment(simulator)
-        canvas.drawingPolicy = .anyInput   // so it can be tried with the mouse
+        canvas.drawingPolicy = .anyInput
         #else
-        canvas.drawingPolicy = .default    // follows "Only Draw with Apple Pencil"
+        canvas.drawingPolicy = .default
         #endif
         applyTool()
     }
 
-    /// Keeps the writing in place when the page changes size (rotation, Split View).
     func fit(width newWidth: CGFloat, scale newScale: CGFloat) {
         scale = newScale
         defer { applyTool() }
@@ -427,19 +355,16 @@ final class WritingPad: NSObject, PKCanvasViewDelegate {
         refresh()
     }
 
-    /// Shows page `index`, keeping the writing of the page being left. Index `pageCount` adds a
-    /// new empty page at the end.
     func show(page index: Int) {
         pages[current] = canvas.drawing
         if index >= pages.count { pages.append(PKDrawing()) }
         current = min(max(index, 0), pages.count - 1)
         pageCount = pages.count
         canvas.drawing = pages[current]
-        canvas.undoManager?.removeAllActions()   // undo belongs to the page in front
+        canvas.undoManager?.removeAllActions()
         refresh()
     }
 
-    /// A picture of a page's writing, the size of the canvas (used for the page-turn).
     func image(ofPage index: Int) -> UIImage {
         let drawing = index == current ? canvas.drawing : (pages.indices.contains(index) ? pages[index] : PKDrawing())
         let bounds = canvas.bounds.isEmpty ? CGRect(x: 0, y: 0, width: 1, height: 1) : canvas.bounds
@@ -467,16 +392,11 @@ private struct WritingPadCanvas: UIViewRepresentable {
     func updateUIView(_ uiView: PKCanvasView, context: Context) {}
 }
 
-// MARK: - Pages
-
 struct FlipSheet {
-    /// The page that turns.
     let image: UIImage
-    /// The page underneath it.
     let under: UIImage
 }
 
-/// A page on its own (paper, lines, margin and writing) — what turns during a page flip.
 private struct PageSheet: View {
     let image: UIImage
     let s: CGFloat
@@ -499,8 +419,6 @@ private struct PageSheet: View {
     }
 }
 
-/// The folded corner at the bottom right: tap it to turn the page. When the page has writing it
-/// gently wiggles and says "New page" (or "Next" if there is already a page after this one).
 private struct PageCorner: View {
     let isLast: Bool
     let invite: Bool
@@ -510,7 +428,6 @@ private struct PageCorner: View {
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .bottomTrailing) {
-                // The fold
                 CornerFold()
                     .fill(LinearGradient(colors: [Color(hex: 0xE9E3D3), Color(hex: 0xFFFDF3)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -532,7 +449,6 @@ private struct PageCorner: View {
             }
             .frame(width: 260 * s, height: 110 * s, alignment: .bottomTrailing)
             .contentShape(Rectangle())
-            // A gentle "turn me" wiggle while the page has writing on it.
             .phaseAnimator(invite ? [0.0, 1.0] : [0.0]) { content, phase in
                 content
                     .rotationEffect(.degrees(-2.5 * phase), anchor: .bottomTrailing)
@@ -545,7 +461,6 @@ private struct PageCorner: View {
     }
 }
 
-/// A triangle in the bottom-right corner with a curled edge.
 private struct CornerFold: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
@@ -557,7 +472,6 @@ private struct CornerFold: Shape {
     }
 }
 
-/// "‹ Page 2 / 3 ›" for looking back through the pages.
 private struct PageCounter: View {
     let current: Int
     let count: Int
@@ -601,10 +515,6 @@ private struct PageCounter: View {
     }
 }
 
-// MARK: - Tray pieces
-
-/// A big tool in the pencil case: a real-looking pencil or a pink eraser. The one in hand pops
-/// up out of the case and wiggles.
 private struct ToolTile: View {
     let kind: WritingPad.Tool
     let selected: Bool
@@ -649,7 +559,6 @@ private struct ToolTile: View {
     }
 }
 
-/// Thickness: a blob drawn in the tool's own look (dark ink for the pencil, pink for the eraser).
 private struct SizeBlob: View {
     let size: WritingPad.Size
     let tool: WritingPad.Tool
@@ -704,16 +613,14 @@ private struct ActionTile: View {
 }
 
 private struct TrayDivider: View {
-    let vertical: Bool
     let s: CGFloat
     var body: some View {
         Capsule()
             .fill(Palette.trayBorder.opacity(0.6))
-            .frame(width: vertical ? 3 * s : 70 * s, height: vertical ? 70 * s : 3 * s)
+            .frame(width: 70 * s, height: 3 * s)
     }
 }
 
-/// A yellow pencil drawn diagonally: pink eraser end, metal band, wood tip and dark point.
 private struct PencilArt: View {
     let s: CGFloat
     var body: some View {
@@ -722,22 +629,17 @@ private struct PencilArt: View {
             ctx.rotate(by: .degrees(-45))
             let w = size.width * 0.9, h = size.width * 0.22
             let x0 = -w / 2
-            // eraser cap
             ctx.fill(Path(roundedRect: CGRect(x: x0, y: -h / 2, width: w * 0.14, height: h), cornerRadius: h * 0.35),
                      with: .color(Palette.eraser))
-            // metal band
             ctx.fill(Path(CGRect(x: x0 + w * 0.12, y: -h / 2, width: w * 0.08, height: h)), with: .color(Color(hex: 0xC9CDD6)))
-            // body with a stripe
             ctx.fill(Path(CGRect(x: x0 + w * 0.2, y: -h / 2, width: w * 0.55, height: h)), with: .color(Color(hex: 0xF7C948)))
             ctx.fill(Path(CGRect(x: x0 + w * 0.2, y: -h * 0.08, width: w * 0.55, height: h * 0.16)), with: .color(Color(hex: 0xE8AE2E)))
-            // wood cone
             var cone = Path()
             cone.move(to: CGPoint(x: x0 + w * 0.75, y: -h / 2))
             cone.addLine(to: CGPoint(x: x0 + w, y: 0))
             cone.addLine(to: CGPoint(x: x0 + w * 0.75, y: h / 2))
             cone.closeSubpath()
             ctx.fill(cone, with: .color(Color(hex: 0xF3D7AE)))
-            // graphite point
             var tip = Path()
             tip.move(to: CGPoint(x: x0 + w * 0.9, y: -h * 0.2))
             tip.addLine(to: CGPoint(x: x0 + w, y: 0))
@@ -748,7 +650,6 @@ private struct PencilArt: View {
     }
 }
 
-/// A classic pink eraser with a blue sleeve, tilted.
 private struct EraserArt: View {
     let s: CGFloat
     var body: some View {
@@ -765,9 +666,6 @@ private struct EraserArt: View {
     }
 }
 
-// MARK: - Notebook pieces
-
-/// Blue cover strip along the top with spiral rings.
 private struct SpiralTop: View {
     let s: CGFloat
     var body: some View {
@@ -795,8 +693,6 @@ private struct SpiralTop: View {
     }
 }
 
-/// Handwriting rows down the page: solid top line, dashed middle line, solid baseline, then a
-/// gap for the tails of letters like g and y.
 private struct HandwritingLines: View {
     let s: CGFloat
     var guide: Character? = nil
@@ -810,7 +706,6 @@ private struct HandwritingLines: View {
             let used = CGFloat(rows) * row - gap * 1.3
             var y = (size.height - used) / 2
             for _ in 0..<rows {
-                // Soft band behind the letter zone helps the eye find where to write.
                 context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: gap * 2)),
                              with: .color(Palette.band.opacity(0.35)))
                 for (offset, dashed) in [(0.0, false), (gap, true), (gap * 2, false)] {
@@ -821,7 +716,6 @@ private struct HandwritingLines: View {
                                    style: StrokeStyle(lineWidth: (dashed ? 1.6 : 2.2) * s, lineCap: .round,
                                                       dash: dashed ? [10 * s, 9 * s] : []))
                 }
-                // A faint model of the letter (capital and small) at the start of each row.
                 if let guide {
                     let size = gap * 2 / 0.72
                     let model = Text("\(String(guide).uppercased())  \(String(guide).lowercased())")
@@ -835,7 +729,6 @@ private struct HandwritingLines: View {
     }
 }
 
-/// A few quiet doodles in the corners (from the Figma page): a star and a leaf.
 private struct CornerDoodles: View {
     let s: CGFloat
     var body: some View {
@@ -856,13 +749,10 @@ private struct CornerDoodles: View {
     }
 }
 
-// MARK: - Background & celebration
-
 private struct KidsBackground: View {
     var body: some View {
         ZStack {
             Palette.background
-            // A few soft confetti dots
             GeometryReader { geo in
                 let dots: [(CGFloat, CGFloat, CGFloat, Color)] = [
                     (0.04, 0.9, 26, Palette.star), (0.96, 0.12, 20, Palette.eraser),
@@ -880,7 +770,6 @@ private struct KidsBackground: View {
     }
 }
 
-/// Stars shower down from the top when the child taps "Done!".
 private struct StarBurst: View {
     let trigger: Int
     var body: some View {

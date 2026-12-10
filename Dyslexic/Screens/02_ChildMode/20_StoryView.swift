@@ -1,21 +1,6 @@
-// 20 · Story – Danny and the Dog
-// Figma: Frame 14 (page "version 2")
-//
-// A short read-along story for the letter D.
-// • "Read to me" reads the whole story aloud. As the voice moves, the word it is saying gets a
-//   soft highlight that glides from word to word (visible, but calm).
-// • Tapping any word says just that word.
-// • Words starting with the letter of the day (D) are gold and underlined, as in Figma.
-// • "Next" goes on to the "You learned D!" screen.
-//
-// ANIMATION: the dog in the "MEET DANNY" card is a Lottie animation slot.
-// Drop `danny_dog.json` into `Dyslexic/Resources/Animations/` and add the Lottie package
-// (see `LottieSlot.swift`). Until then a friendly stand-in is shown.
-
 import SwiftUI
 
 struct StoryView: View {
-    /// Called by "Next" (used by the learning journey). Without it, Next opens Letter Intro.
     var onFinish: (() -> Void)? = nil
 
     @State private var speech = SpeechService.shared
@@ -59,8 +44,6 @@ struct StoryView: View {
         .onDisappear { speech.stop() }
     }
 
-    // MARK: - Header
-
     private func header(_ s: CGFloat) -> some View {
         HStack(spacing: 18 * s) {
             Button { dismiss() } label: {
@@ -86,8 +69,6 @@ struct StoryView: View {
         }
     }
 
-    // MARK: - "Meet Danny" card (Lottie slot)
-
     private func meetCard(_ s: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("MEET DANNY")
@@ -98,7 +79,6 @@ struct StoryView: View {
 
             Spacer(minLength: 0)
 
-            // ⬇︎ LOTTIE ANIMATION GOES HERE (danny_dog.json) ⬇︎
             LottieSlot(name: story.animationName) {
                 Text("🐕")
                     .font(.system(size: TextSize.scaled(190 * s)))
@@ -120,8 +100,6 @@ struct StoryView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Meet Danny the dog")
     }
-
-    // MARK: - Read-along card
 
     private func readAlongCard(_ s: CGFloat) -> some View {
         let words = story.words
@@ -219,12 +197,9 @@ struct StoryView: View {
     }
 }
 
-// MARK: - Story data
-
 private struct StoryPage {
     let label: String
     let title: String
-    /// The letter of the day; words starting with it are gold and underlined.
     let letter: Character
     let animationName: String
     let text: String
@@ -236,10 +211,6 @@ private struct StoryPage {
     }
 }
 
-// MARK: - A word in the story
-
-/// One tappable word. The word the voice is saying gets a soft blue pill behind it that glides
-/// from word to word, and the word lifts very slightly. Clear, but not loud.
 private struct StoryWord: View {
     let text: String
     let isLetterWord: Bool
@@ -277,7 +248,6 @@ private struct StoryWord: View {
     }
 }
 
-/// Lays words out left to right, wrapping onto new lines like a paragraph.
 private struct FlowLayout: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
@@ -326,10 +296,6 @@ private struct FlowLayout: Layout {
     }
 }
 
-// MARK: - Buttons
-
-/// The chunky, slightly 3D buttons from Figma: a coloured top and a darker edge underneath
-/// that the button "presses into".
 private struct ChunkyButton: ButtonStyle {
     let top: Color
     let bottom: Color
@@ -364,8 +330,6 @@ private struct PressStyle: ButtonStyle {
     }
 }
 
-// MARK: - Background
-
 private struct StoryBackground: View {
     let scale: CGFloat
 
@@ -388,8 +352,6 @@ private struct StoryBackground: View {
     }
 }
 
-// MARK: - Styling
-
 private enum Palette {
     static let background = Color(hex: 0xFBF7EB)
     static let glowWarm = Color(hex: 0xF5EEDA)
@@ -408,9 +370,7 @@ private enum Palette {
     static let tagBackground = Color(hex: 0xE3F2E4)
     static let tagText = Color(hex: 0x4E9A62)
 
-    /// Words starting with the letter of the day.
     static let letterWord = Color(hex: 0xD49A1E)
-    /// Soft highlight behind the word the voice is saying.
     static let spoken = Color(hex: 0xDDEBFB)
     static let spokenRim = Color(hex: 0xA9C9EF)
 
