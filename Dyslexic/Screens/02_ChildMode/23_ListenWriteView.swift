@@ -379,19 +379,25 @@ enum LetterReader {
             ink.draw(at: .zero)
         }
         guard let cg = picture.cgImage else { return "" }
+        // Vision can call a request's completion handler AND throw from perform() when it fails,
+        // which would resume the continuation twice (a crash). So run the request without a
+        // completion handler and resume exactly once, after perform() returns or throws.
         return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, _ in
-                let text = (request.results as? [VNRecognizedTextObservation])?
-                    .compactMap { $0.topCandidates(3).map(\.string).joined(separator: " ") }
-                    .joined(separator: " ") ?? ""
-                continuation.resume(returning: text)
-            }
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = false
-            request.minimumTextHeight = 0.1
             DispatchQueue.global(qos: .userInitiated).async {
-                do { try VNImageRequestHandler(cgImage: cg).perform([request]) }
-                catch { continuation.resume(returning: "") }
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = false
+                request.minimumTextHeight = 0.1
+                var text = ""
+                do {
+                    try VNImageRequestHandler(cgImage: cg).perform([request])
+                    text = (request.results ?? [])
+                        .compactMap { $0.topCandidates(3).map(\.string).joined(separator: " ") }
+                        .joined(separator: " ")
+                } catch {
+                    text = ""
+                }
+                continuation.resume(returning: text)
             }
         }
     }
