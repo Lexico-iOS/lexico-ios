@@ -1,6 +1,3 @@
-// 35 · Settings – Font Dropdown
-// Figma: Frame 127 (page "version 2")
-
 import SwiftUI
 
 struct SettingsFontDropdownView: View {

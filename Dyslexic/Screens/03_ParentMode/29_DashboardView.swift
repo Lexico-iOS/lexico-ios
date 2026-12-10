@@ -1,16 +1,3 @@
-// 29 · Dashboard
-// Figma: Frame 123 (page "version 2")
-//
-// A short, plain summary of how the child is doing, for busy parents. Every line comes
-// from real data on this device, nothing is made up:
-// • Letters: LearningProgress (finished letters, next letter).
-// • Practice: LearningTime (days with learning in the last 7 days, minutes today).
-// • Answers: PracticeLog (right answers in the letter games, compared with last week, and
-//   letters missed more than once this week).
-// These are sorted into two big boxes: green "Going well" and orange "Needs more practice".
-// Units and the letter-by-letter view have their own page (Units in the sidebar).
-// Until the child has played, the lines say so instead of showing numbers.
-
 import SwiftUI
 
 struct DashboardView: View {
@@ -38,8 +25,6 @@ struct DashboardView: View {
             Text("Shown on your child's profile and in Parent Mode.")
         }
     }
-
-    // MARK: - Child
 
     private func childCard(_ s: CGFloat) -> some View {
         HStack(spacing: 18 * s) {
@@ -85,10 +70,6 @@ struct DashboardView: View {
         .parentCard(s)
     }
 
-    // MARK: - Summary
-
-
-    /// One simple overall word for the week, from real numbers only.
     private var status: (text: String, color: Color) {
         let week = practice.week()
         let days = time.daysPractisedThisWeek
@@ -97,9 +78,6 @@ struct DashboardView: View {
         return ("Keep practising", Color(hex: 0xC27A0E))
     }
 
-    /// "How Aarav is doing": a status word, then two big coloured boxes —
-    /// green for what is going well, orange for what needs more practice. Each line is
-    /// only shown when the real numbers back it up.
     private func summary(_ s: CGFloat) -> some View {
         let week = practice.week()
         let lastWeek = practice.week(weeksAgo: 1)
@@ -172,7 +150,7 @@ struct DashboardView: View {
                            tip: tip,
                            s: s)
             }
-            .fixedSize(horizontal: false, vertical: true)   // both boxes the same height
+            .fixedSize(horizontal: false, vertical: true)
 
             Label("Based only on what your child did in this app, on this iPad. Nothing is guessed.",
                   systemImage: "checkmark.shield")
@@ -182,11 +160,8 @@ struct DashboardView: View {
         .parentCard(s)
     }
 
-    // MARK: - Last 7 days
-
-    /// The last 7 days as simple dots, Today first (left): filled on days the child learned.
     private func weekDays(_ s: CGFloat) -> some View {
-        let days = Array(time.lastSevenDays.reversed())   // Today first, then the days before
+        let days = Array(time.lastSevenDays.reversed())
         let weekday = Date.FormatStyle().weekday(.abbreviated)
         return VStack(alignment: .leading, spacing: 16 * s) {
             ParentCardTitle(title: "Last 7 days", subtitle: "Today first. A green circle means your child learned that day.", s: s)
@@ -221,7 +196,6 @@ struct DashboardView: View {
     }
 }
 
-/// A big coloured box on the Dashboard: green "Going well" or orange "Needs more practice".
 private struct SummaryBox: View {
     enum Style {
         case good, practice

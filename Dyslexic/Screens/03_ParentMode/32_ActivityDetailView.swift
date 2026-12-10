@@ -1,6 +1,3 @@
-// 32 · Activity Detail
-// Figma: Frame 138 (page "version 2")
-
 import SwiftUI
 
 struct ActivityDetailView: View {

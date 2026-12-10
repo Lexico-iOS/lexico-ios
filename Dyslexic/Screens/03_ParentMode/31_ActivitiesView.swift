@@ -1,15 +1,5 @@
-// 31 · Activities for Parents
-// Figma: Frame 137 (page "version 2")
-//
-// Short games to play at home with everyday things. Each card has easy steps and a
-// "We tried it" button, which is saved (ActivityLog) and opens Feedback Thanks (33).
-// The "Tried … times" line under a card shows that saved count, so nothing is made up.
-
 import SwiftUI
 
-/// A home activity (guidance text written for parents).
-/// (Named HomeActivity in the parent-view source. Renamed here because HomeActivity is the
-/// data-model struct in ParentModels.swift.)
 struct ParentHomeActivity: Identifiable, Hashable {
     let id: String
     let title: String
@@ -86,8 +76,6 @@ struct ActivitiesView: View {
         }
     }
 
-    /// One activity: a big soft-coloured card. Top row says what it is and how long it
-    /// takes; below, the three steps sit side by side as numbered tiles.
     private func card(_ activity: ParentHomeActivity, s: CGFloat) -> some View {
         let tried = log.count(for: activity.id)
         let tint = activity.tint

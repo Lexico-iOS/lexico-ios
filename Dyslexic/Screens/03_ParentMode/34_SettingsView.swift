@@ -1,24 +1,8 @@
-// 34 · Settings
-// Figma: Frame 129 (page "version 2"), simplified so every control really works.
-//
-// • Reading voice: who reads (Sarvam bulbul:v3 voices), speed and pitch as big
-//   Slow / Normal / Fast style buttons, and "Play sample". Saved at once (AppSettings),
-//   so the next word the app reads uses the new voice.
-// • Reading comfort: text size and "Reduce animations", applied to the whole app (AppComfort).
-// • Screen colour: a soft colour tint over every screen, child and parent (AppComfort).
-// • Child & reminder: the child's name, and a daily reminder notification (ReminderService).
-// • Parent account: change the Parent Mode password (or make an account), Keychain-backed,
-//   and "Lock Parent Mode" to go back to the child's side.
-// There is no Save button: every change is saved as soon as it is made.
-
 import SwiftUI
 
 struct SettingsView: View {
     @State private var settings = AppSettings.shared
     @State private var speech = SpeechService.shared
-    @State private var accountSheet: ParentAccountSheet.Mode?
-    @State private var savedUser = AuthService.savedUser
-    @State private var notice: String?
     @State private var profile = ChildNameStore.shared
     @State private var editingName = false
     @State private var draftName = ""
@@ -56,15 +40,7 @@ struct SettingsView: View {
             Text("Shown on your child's profile and in Parent Mode.")
         }
         .onDisappear { speech.stop() }
-        .sheet(item: $accountSheet) { mode in
-            ParentAccountSheet(mode: mode) { _, message in
-                savedUser = AuthService.savedUser
-                notice = message.replacingOccurrences(of: " Now log in.", with: "")
-            }
-        }
     }
-
-    // MARK: - Reading voice
 
     private func voiceCard(_ s: CGFloat) -> some View {
         let purple = Color(hex: 0x6D54B7)
@@ -90,7 +66,7 @@ struct SettingsView: View {
                 Label("Who reads", systemImage: "person.wave.2.fill")
                     .font(.system(size: TextSize.scaled(16 * s), weight: .semibold))
                     .foregroundStyle(ParentPalette.ink)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10 * s), count: 5),
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10 * s), count: AppSettings.voices.count),
                           spacing: 10 * s) {
                     ForEach(AppSettings.voices, id: \.self) { name in
                         let on = settings.voice == name
@@ -121,8 +97,6 @@ struct SettingsView: View {
         .padding(26 * s)
         .modifier(SoftCard(tint: purple, s: s))
     }
-
-    // MARK: - Screen colour
 
     private func pageColourCard(_ s: CGFloat) -> some View {
         let blue = ParentPalette.blue
@@ -166,8 +140,6 @@ struct SettingsView: View {
         .animation(.spring(duration: 0.25), value: settings.pageTint)
     }
 
-    // MARK: - Reading comfort
-
     private func readingComfortCard(_ s: CGFloat) -> some View {
         let green = ParentPalette.green
         return VStack(alignment: .leading, spacing: 20 * s) {
@@ -194,8 +166,6 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(SoftCard(tint: green, s: s))
     }
-
-    // MARK: - Child & reminder
 
     private func childAndReminderCard(_ s: CGFloat) -> some View {
         let pink = Color(hex: 0xD45D8C)
@@ -295,52 +265,32 @@ struct SettingsView: View {
         .animation(.easeInOut(duration: 0.25), value: settings.reminderOn)
     }
 
-    // MARK: - Parent account
-
     private func accountCard(_ s: CGFloat) -> some View {
         let orange = Color(hex: 0xD98A1C)
         return VStack(alignment: .leading, spacing: 18 * s) {
-            SectionHeader(icon: "lock.fill", tint: orange, title: "Parent account",
+            SectionHeader(icon: "lock.fill", tint: orange, title: "Parent lock",
                           subtitle: "Keeps Parent Mode for grown-ups only.", s: s)
 
             HStack(spacing: 12 * s) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: TextSize.scaled(28 * s)))
+                Image(systemName: "circle.grid.3x3.fill")
+                    .font(.system(size: TextSize.scaled(26 * s)))
                     .foregroundStyle(orange)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2 * s) {
-                    Text(savedUser ?? "No account yet")
+                    Text("Passcode is on")
                         .font(.system(size: TextSize.scaled(18 * s), weight: .bold))
                         .foregroundStyle(ParentPalette.ink)
-                    Text(savedUser == nil ? "Make one so only you can open Parent Mode." : "Saved safely on this iPad.")
+                    Text("Parent Mode asks for the \(AuthService.passcodeLength)-number passcode every time it opens.")
                         .font(.system(size: TextSize.scaled(14 * s)))
                         .foregroundStyle(ParentPalette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(14 * s)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 16 * s, style: .continuous).fill(.white))
 
-            if let notice {
-                Label(notice, systemImage: "checkmark.circle.fill")
-                    .font(.system(size: TextSize.scaled(14 * s), weight: .semibold))
-                    .foregroundStyle(ParentPalette.green)
-            }
-
             Spacer(minLength: 0)
-
-            Button {
-                notice = nil
-                accountSheet = savedUser == nil ? .create : .change
-            } label: {
-                Label(savedUser == nil ? "Create account" : "Change password",
-                      systemImage: savedUser == nil ? "person.badge.plus" : "key.fill")
-                    .font(.system(size: TextSize.scaled(17 * s), weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52 * s)
-                    .background(Capsule().fill(orange))
-            }
-            .buttonStyle(.plain)
 
             Button {
                 speech.stop()
@@ -355,7 +305,7 @@ struct SettingsView: View {
                     .overlay(Capsule().strokeBorder(orange.opacity(0.5), lineWidth: 1.5 * s))
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Goes back to the child's side. A grown-up login is needed to come back.")
+            .accessibilityHint("Goes back to the child's side. The passcode is needed to come back.")
         }
         .padding(26 * s)
         .frame(width: 400 * s)
@@ -363,17 +313,12 @@ struct SettingsView: View {
         .modifier(SoftCard(tint: orange, s: s))
     }
 
-    // MARK: - Actions
-
     private func playSample() {
         speech.preview("Hello! I am your reading buddy. Danny is a daring dog.",
                        voice: settings.voice, speed: settings.voiceSpeed, pitch: settings.voicePitch)
     }
 }
 
-// MARK: - Pieces
-
-/// White card with a soft colour wash and border in the section's colour.
 private struct SoftCard: ViewModifier {
     var tint: Color
     var s: CGFloat
@@ -417,7 +362,6 @@ private struct SectionHeader: View {
     }
 }
 
-/// A big on/off row with a short explanation under the title.
 private struct BigToggle: View {
     var title: String
     var detail: String
@@ -442,7 +386,6 @@ private struct BigToggle: View {
     }
 }
 
-/// Three big buttons (for example Slow / Normal / Fast). The one nearest the saved value is lit.
 private struct OptionRow: View {
     var title: String
     var icon: String
