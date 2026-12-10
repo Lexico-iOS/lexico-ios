@@ -1,28 +1,14 @@
-// 21 · Tap the Letter
-// Figma: Frame 117 (page "version 2")
-//
-// The voice says a letter ("Touch the letter B."). 16 random letter tiles are shown; every tile
-// says its own letter when touched. The right tile turns green with sparkles, the fox hops,
-// and a new set of letters is dealt. A wrong tile wiggles, says its letter and "Try again!".
-// After two misses the right tile glows softly as a hint. "Replay" (or the speaker) repeats
-// the letter.
-
 import SwiftUI
 
 struct TapTheLetterView: View {
-    /// How many letters to find before finishing (nil = keep playing). The journey uses 3.
     var rounds: Int? = nil
-    /// Called after the last round (used by the learning journey).
     var onFinish: (() -> Void)? = nil
 
     @State private var game = TapTheLetterGame()
     @State private var speech = SpeechService.shared
 
-    /// Tiles are on the board (false while a new set is being dealt).
     @State private var dealt = false
-    /// The voice is saying the instruction (animates the speaker icon).
     @State private var prompting = false
-    /// Tile that was just touched by mistake (shown in soft red for a moment).
     @State private var flashing: Character?
     @State private var shakes: [Character: Int] = [:]
     @State private var taps = 0
@@ -67,8 +53,6 @@ struct TapTheLetterView: View {
             speech.stop()
         }
     }
-
-    // MARK: - Pieces
 
     private func promptPill(_ s: CGFloat) -> some View {
         Button(action: replay) {
@@ -164,7 +148,6 @@ struct TapTheLetterView: View {
                 .scaledToFit()
                 .frame(height: 460 * s)
                 .phaseAnimator([0.0, 1.0]) { content, phase in
-                    // Gentle idle breathing.
                     content.scaleEffect(x: 1, y: 1 + 0.015 * phase, anchor: .bottom)
                 } animation: { _ in .easeInOut(duration: 1.6) }
                 .keyframeAnimator(initialValue: FoxHop(), trigger: game.totalFound) { content, hop in
@@ -199,8 +182,6 @@ struct TapTheLetterView: View {
         }
         .frame(width: 420 * s, alignment: .bottom)
     }
-
-    // MARK: - Flow
 
     private func start() async {
         speech.prefetch(lines: Self.alphabet.flatMap { [promptLine($0), rightLine($0), wrongLine($0)] })
@@ -261,7 +242,6 @@ struct TapTheLetterView: View {
         prompting = false
     }
 
-    /// Runs one step of the game, cancelling the previous one (so speech never piles up).
     private func runFlow(_ work: @escaping @MainActor () async -> Void) {
         flow?.cancel()
         prompting = false
@@ -281,8 +261,6 @@ struct TapTheLetterView: View {
     private func rightLine(_ c: Character) -> String { "\(c)! Well done!" }
     private func wrongLine(_ c: Character) -> String { "That is \(c). Try again!" }
 }
-
-// MARK: - Tile
 
 private struct LetterTileButton: View {
     enum TileState { case normal, correct, wrong, hint, tried, faded }
@@ -372,7 +350,6 @@ private struct LetterTileButton: View {
     }
 }
 
-/// Little stars that fly out of the correct tile.
 private struct SparkleBurst: View {
     let s: CGFloat
     @State private var go = false
@@ -411,13 +388,10 @@ private struct SoftPressStyle: ButtonStyle {
     }
 }
 
-// MARK: - Background
-
 private struct TapLetterBackground: View {
     var body: some View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [Color(hex: 0xF0ECFD), Color(hex: 0xE6E0FA)], startPoint: .top, endPoint: .bottom)
-            // Lighter wash across the top, as in the design.
             Ellipse()
                 .fill(Color.white.opacity(0.35))
                 .frame(width: 1900, height: 520)
@@ -428,7 +402,6 @@ private struct TapLetterBackground: View {
     }
 }
 
-/// Party bunting with little flags and stars along the top.
 private struct Bunting: View {
     let s: CGFloat
 
@@ -472,7 +445,6 @@ private struct Bunting: View {
     }
 }
 
-/// The soft scalloped ground along the bottom.
 private struct ScallopedGround: View {
     let s: CGFloat
 
