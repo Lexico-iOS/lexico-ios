@@ -3,6 +3,11 @@ import Security
 
 /// Parent login for Parent Access (screen 27).
 ///
+/// • Parent Access (27) opens with a 3-number passcode: `checkPasscode` / `passcodeLength` below.
+///   DEMO ONLY: the passcode is fixed to "123". Replace it before a real release.
+/// • The account functions further down (user name + password in the Keychain) are kept but
+///   are not used by Parent Access right now.
+///
 /// • A parent can create their own account ("New user"). The user name and password are kept
 ///   in the iPad's Keychain (encrypted by iOS), never in UserDefaults or in the code.
 /// • "Forgot password" lets a grown-up set a new password after a simple grown-up check.
