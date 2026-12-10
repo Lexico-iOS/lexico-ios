@@ -61,7 +61,7 @@ struct LearningJourneyView: View {
                                 case .truck:
                                     TruckGameView { warmUpPath.append(.soundSafari) }
                                 case .soundSafari:
-                                    SoundSafariStartView(onFinish: { warmUpPath.append(.listenWrite) })
+                                    SoundSafariView(onFinish: { warmUpPath.append(.listenWrite) })
                                 case .listenWrite:
                                     ListenWriteView {
                                         withAnimation(.easeInOut(duration: 0.5)) { phase = .map }

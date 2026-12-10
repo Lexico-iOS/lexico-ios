@@ -27,6 +27,10 @@ final class SpeechRecognizer {
     /// Smoothed microphone loudness from 0 (silent) to 1 (loud).
     private(set) var level: Double = 0
 
+    /// True while the microphone picks up more than background noise
+    /// (`level` above 0.25, about -40 dB).
+    var isHearingSound: Bool { level > 0.25 }
+
     /// Called on the main actor with words the recogniser has not reported before.
     @ObservationIgnored var onNewWords: (([String]) -> Void)?
 
