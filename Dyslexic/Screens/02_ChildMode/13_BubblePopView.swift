@@ -1,39 +1,20 @@
-// 13 · Bubble Pop
-// Figma: Group 91 (page "version 2")
-//
-// "Pop every d bubble!" – the child pops the bubbles with the target letter and leaves the
-// look-alikes (b, p, q, o). Bubbles drift gently while they wait.
-//
-// • Correct bubble: it squishes under the finger, flashes, bursts into droplets and sparkles
-//   with a shockwave ring, and its letter flies up into the next empty slot.
-// • Wrong bubble: it wobbles like jelly, shakes "no", blushes red, a heart drops away, and a
-//   small label says which letter it really is while the target letter in the instruction pulses.
-// • All found: the leftover bubbles float away, confetti bursts and a "You did it!" card appears.
-//
-// The boy mascot from Figma is left out for now; it will be added with the other character art.
-
 import AVFoundation
 import SwiftUI
 
 struct BubblePopView: View {
-    /// Called by "Continue" on the celebration card (used by the learning journey).
     var onFinish: (() -> Void)? = nil
 
     @State private var game = BubblePopGame()
     @State private var showIntro = true
     private let voice = SpeechService.shared
     @State private var showCelebration = false
-    /// Letters currently flying from a popped bubble to their slot.
     @State private var flights: [LetterFlight] = []
-    /// How many slots show a letter (a slot fills when its letter lands).
     @State private var landed = 0
     @State private var slotFrames: [Int: CGRect] = [:]
     @State private var playFrame: CGRect = .zero
-    /// After the first (forgiven) mistake, a spotlight guides the child to a correct bubble.
     @State private var guideBubbleID: Int?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    /// iOS Reduce Motion, or "Reduce animations" in Parent Settings.
     private var reduceMotion: Bool { systemReduceMotion || AppSettings.shared.reduceAnimations }
 
     private static let space = "bubblePop"
@@ -57,7 +38,6 @@ struct BubblePopView: View {
                         .padding(.bottom, 30 * s)
                 }
 
-                // Letters flying up to their slots, above everything else.
                 ZStack {
                     ForEach(flights) { flight in
                         FlyingLetter(flight: flight, scale: s)
@@ -66,7 +46,6 @@ struct BubblePopView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .allowsHitTesting(false)
 
-                // Guide after the first mistake: spotlight on a correct bubble.
                 if let id = guideBubbleID,
                    let bubble = game.bubbles.first(where: { $0.id == id && !$0.isPopped }),
                    playFrame != .zero {
@@ -103,9 +82,6 @@ struct BubblePopView: View {
         }
     }
 
-    // MARK: - Top bar (back · hearts). The green progress bar is left out until the full
-    // activity count is known.
-
     private func topBar(_ s: CGFloat) -> some View {
         HStack(spacing: 28 * s) {
             Button { dismiss() } label: {
@@ -121,8 +97,6 @@ struct BubblePopView: View {
 
             Spacer(minLength: 0)
 
-            // The hearts always take up their space (so nothing shifts), but stay invisible
-            // until the first mistake, when they pop in one after another.
             HStack(spacing: 8 * s) {
                 ForEach(0..<game.maxHearts, id: \.self) { index in
                     HeartView(isFull: index < game.hearts, scale: s)
@@ -145,8 +119,6 @@ struct BubblePopView: View {
             .accessibilityHidden(!game.heartsVisible)
         }
     }
-
-    // MARK: - Title row (instruction · speaker · slots)
 
     private func titleRow(_ s: CGFloat) -> some View {
         HStack(alignment: .center, spacing: 18 * s) {
@@ -190,8 +162,6 @@ struct BubblePopView: View {
         }
     }
 
-    // MARK: - Play area
-
     private func playArea(_ s: CGFloat) -> some View {
         GeometryReader { area in
             TimelineView(.animation(paused: reduceMotion)) { timeline in
@@ -210,7 +180,6 @@ struct BubblePopView: View {
                             x: bubble.x * area.size.width + float.width,
                             y: bubble.y * area.size.height + float.height
                         )
-                        // Bubbles that are popped or leaving sit underneath the others.
                         .zIndex(bubble.isPopped ? 0 : 1)
                     }
                 }
@@ -221,9 +190,7 @@ struct BubblePopView: View {
         }
     }
 
-    /// A slow, gentle drift so each bubble feels alive (each on its own rhythm).
     private func floatOffset(for bubble: BubblePopGame.Bubble, time: TimeInterval, scale s: CGFloat) -> CGSize {
-        // The bubble under the guide's spotlight holds still so it stays inside the bright window.
         guard !reduceMotion, !bubble.isPopped, bubble.id != guideBubbleID else { return .zero }
         let phase = Double(bubble.id) * 1.7
         let speed = 0.55 + Double(bubble.id % 3) * 0.12
@@ -232,8 +199,6 @@ struct BubblePopView: View {
             height: sin(time * speed + phase) * 10 * s
         )
     }
-
-    // MARK: - Actions
 
     private func tap(_ bubble: BubblePopGame.Bubble, scale s: CGFloat) {
         let slotIndex = game.found.count
@@ -246,7 +211,6 @@ struct BubblePopView: View {
             launchLetter(from: bubble, toSlot: slotIndex, scale: s)
             if result == .complete {
                 Task {
-                    // Let the last letter land in its slot first.
                     try? await Task.sleep(for: .milliseconds(1200))
                     withAnimation(.easeInOut(duration: 1.2)) { game.markComplete() }
                     try? await Task.sleep(for: .milliseconds(500))
@@ -261,8 +225,6 @@ struct BubblePopView: View {
             }
         case .forgivenMistake:
             PracticeLog.shared.record(correct: false, letter: game.target)
-            // No heart is lost. The hearts pop in, and once the wobble has played,
-            // a spotlight shows the child a bubble they can pop.
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
                 if let target = game.nextTarget {
@@ -276,7 +238,6 @@ struct BubblePopView: View {
         }
     }
 
-    /// The popped bubble's letter jumps up, arcs across the screen and lands in its slot.
     private func launchLetter(from bubble: BubblePopGame.Bubble, toSlot slotIndex: Int, scale s: CGFloat) {
         guard let slot = slotFrames[slotIndex], playFrame != .zero else {
             withAnimation(.spring(duration: 0.4, bounce: 0.5)) { landed += 1 }
@@ -311,18 +272,14 @@ struct BubblePopView: View {
     }
 }
 
-// MARK: - Bubble
-
 private struct BubbleView: View {
     let bubble: BubblePopGame.Bubble
     let showHint: Bool
-    /// True once the round is won: unpopped bubbles drift up and away.
     let isLeaving: Bool
     let scale: CGFloat
     let onTap: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    /// iOS Reduce Motion, or "Reduce animations" in Parent Settings.
     private var reduceMotion: Bool { systemReduceMotion || AppSettings.shared.reduceAnimations }
 
     private var diameter: CGFloat { bubble.size * scale }
@@ -341,7 +298,6 @@ private struct BubbleView: View {
                             .foregroundStyle(Palette.ink)
                     }
                     .frame(width: diameter, height: diameter)
-                    // Wrong tap: blush red.
                     .overlay {
                         Circle()
                             .fill(Palette.wrong.opacity(0.22))
@@ -355,7 +311,6 @@ private struct BubbleView: View {
                             }
                             .allowsHitTesting(false)
                     }
-                    // Wrong tap: it recoils like rubber, wobbles like jelly and shakes "no-no".
                     .keyframeAnimator(initialValue: Jelly(), trigger: bubble.wrongTap) { content, jelly in
                         content
                             .scaleEffect(x: jelly.stretchX, y: jelly.stretchY)
@@ -390,7 +345,6 @@ private struct BubbleView: View {
                     }
                 }
                 .buttonStyle(BubblePressStyle())
-                // Wrong tap: soft red ripples spread out from the bubble.
                 .background {
                     if let tapID = bubble.wrongTap {
                         WrongRipple(diameter: diameter, scale: scale)
@@ -405,7 +359,6 @@ private struct BubbleView: View {
             }
         }
         .frame(width: diameter, height: diameter)
-        // "That's b" label under a wrongly tapped bubble.
         .overlay(alignment: .bottom) {
             if showHint {
                 LetterHint(letter: bubble.letter, scale: scale)
@@ -413,7 +366,6 @@ private struct BubbleView: View {
                     .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
             }
         }
-        // Round won: leftover bubbles float up and away, each at its own pace.
         .offset(y: isLeaving ? -900 * scale : 0)
         .opacity(isLeaving ? 0 : 1)
         .animation(isLeaving ? .easeIn(duration: 1.1).delay(Double(bubble.id % 4) * 0.08) : .default, value: isLeaving)
@@ -427,7 +379,6 @@ private struct BubbleView: View {
     }
 }
 
-/// Squishes the bubble under the finger, like pressing a real soap bubble.
 private struct BubblePressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -436,7 +387,6 @@ private struct BubblePressStyle: ButtonStyle {
     }
 }
 
-/// A glossy soap bubble: soft colour, bright rim, a shine and a little rainbow sheen.
 private struct BubbleSkin: View {
     let tint: BubbleTint
     let diameter: CGFloat
@@ -457,7 +407,6 @@ private struct BubbleSkin: View {
                     LinearGradient(colors: [.white.opacity(0.95), tint.rim], startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: max(2, diameter * 0.018)
                 )
-            // Soft rainbow sheen along the lower edge.
             Circle()
                 .trim(from: 0.08, to: 0.3)
                 .stroke(
@@ -465,7 +414,6 @@ private struct BubbleSkin: View {
                     style: StrokeStyle(lineWidth: diameter * 0.035, lineCap: .round)
                 )
                 .padding(diameter * 0.07)
-            // Main shine.
             Ellipse()
                 .fill(.white.opacity(0.9))
                 .frame(width: diameter * 0.24, height: diameter * 0.12)
@@ -482,13 +430,10 @@ private struct BubbleSkin: View {
     }
 }
 
-/// The burst when a correct bubble pops: a white flash, a shockwave ring, soapy droplets
-/// that fly out and fall with a little gravity, and a few twinkling sparkles.
 private struct PopBurst: View {
     let tint: BubbleTint
     let diameter: CGFloat
     var particleCount = 28
-    /// Small version for slots and hearts: no flash or skin pieces, shorter reach.
     var isCompact = false
 
     @State private var start = Date.now
@@ -496,7 +441,6 @@ private struct PopBurst: View {
     @State private var shards = Shard.burst()
     @State private var finished = false
 
-    /// Curved pieces of the bubble's skin that fly off and spin.
     struct Shard {
         let angle: Double
         let speed: Double
@@ -540,10 +484,8 @@ private struct PopBurst: View {
                     let t = timeline.date.timeIntervalSince(start)
                     let center = CGPoint(x: size.width / 2, y: size.height / 2)
                     let r0 = diameter / 2
-                    // Scales distances with bubble size (kept short for compact bursts).
                     let k = isCompact ? diameter / 260 : diameter / 150
 
-                    // 1. Bright flash that swells slightly.
                     if t < 0.16 && !isCompact {
                         let p = t / 0.16
                         let r = r0 * (1 + p * 0.3)
@@ -552,7 +494,6 @@ private struct PopBurst: View {
                                                            center: center, startRadius: 0, endRadius: r))
                     }
 
-                    // 2. Two shockwave rings, one just after the other.
                     for (index, delay) in [0.0, 0.08].enumerated() {
                         let local = t - delay
                         guard local > 0, local < 0.45 else { continue }
@@ -564,7 +505,6 @@ private struct PopBurst: View {
                                        lineWidth: max(1, (index == 0 ? 10 : 6) * k * (1 - p)))
                     }
 
-                    // 3. Pieces of the bubble skin flying off and spinning.
                     for shard in shards where t < 0.5 && !isCompact {
                         let p = t / 0.5
                         let drift = shard.speed * k * t
@@ -578,7 +518,6 @@ private struct PopBurst: View {
                                        style: StrokeStyle(lineWidth: 5 * k * (1 - 0.6 * p), lineCap: .round))
                     }
 
-                    // 4. Droplets and sparkles.
                     for particle in particles where t < particle.life {
                         let p = t / particle.life
                         let distance = r0 * 0.85 + particle.speed * k * t * (1 - 0.35 * p)
@@ -617,7 +556,6 @@ private struct PopBurst: View {
     }
 }
 
-/// Small label under a wrong bubble: "That's b".
 private struct LetterHint: View {
     let letter: Character
     let scale: CGFloat
@@ -638,10 +576,6 @@ private struct LetterHint: View {
     }
 }
 
-// MARK: - Instruction letter
-
-/// The green target letter in "Pop every d bubble!". After a wrong tap it does a big
-/// friendly bounce so the child's eyes go back to the letter they are looking for.
 private struct TargetLetter: View {
     let letter: Character
     let pulse: Int
@@ -665,10 +599,6 @@ private struct TargetLetter: View {
     }
 }
 
-// MARK: - Slots
-
-/// One of the empty circles at the top right. When a letter lands in it, it squashes,
-/// bounces, turns green and gives off a little green sparkle ring.
 private struct SlotView: View {
     let letter: Character
     let isFilled: Bool
@@ -711,9 +641,6 @@ private struct SlotView: View {
     }
 }
 
-// MARK: - Letter flight
-
-/// A letter travelling from a popped bubble to its slot.
 private struct LetterFlight: Identifiable {
     static let duration: Double = 0.85
     let id: Int
@@ -721,12 +648,9 @@ private struct LetterFlight: Identifiable {
     let from: CGPoint
     let to: CGPoint
     let fontSize: CGFloat
-    /// Final size relative to `fontSize`, to match the slot letter.
     let endScale: CGFloat
 }
 
-/// The letter leaps up out of the bubble, arcs across the screen with a little spin,
-/// and shrinks into the slot.
 private struct FlyingLetter: View {
     let flight: LetterFlight
     let scale: CGFloat
@@ -765,7 +689,6 @@ private struct ArcFlight: ViewModifier, Animatable {
         let control = CGPoint(x: (from.x + to.x) / 2, y: min(from.y, to.y) - lift)
         let x = (1 - p) * (1 - p) * from.x + 2 * (1 - p) * p * control.x + p * p * to.x
         let y = (1 - p) * (1 - p) * from.y + 2 * (1 - p) * p * control.y + p * p * to.y
-        // Grows a little as it leaps out, then shrinks into the slot.
         let leap = 1 + 0.3 * sin(.pi * min(p * 2.2, 1))
         let size = (1 + (endScale - 1) * p * p) * leap
         return content
@@ -775,14 +698,12 @@ private struct ArcFlight: ViewModifier, Animatable {
     }
 }
 
-/// Soft red rings that ripple out from a bubble tapped by mistake.
 private struct WrongRipple: View {
     let diameter: CGFloat
     let scale: CGFloat
     @State private var start = Date.now
     @State private var finished = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    /// iOS Reduce Motion, or "Reduce animations" in Parent Settings.
     private var reduceMotion: Bool { systemReduceMotion || AppSettings.shared.reduceAnimations }
 
     var body: some View {
@@ -812,10 +733,6 @@ private struct WrongRipple: View {
     }
 }
 
-// MARK: - Top bar pieces
-
-/// A heart in the top bar. When one is lost it pops, turns into an outline, and a little
-/// red heart drops away below it.
 private struct HeartView: View {
     let isFull: Bool
     let scale: CGFloat
@@ -833,7 +750,6 @@ private struct HeartView: View {
                     SpringKeyframe(1, duration: 0.4, spring: .bouncy)
                 }
 
-            // The falling piece.
             Image(systemName: "heart.fill")
                 .font(.system(size: TextSize.scaled(30 * scale), weight: .semibold))
                 .foregroundStyle(Palette.heart)
@@ -873,7 +789,6 @@ private struct HeartView: View {
     }
 }
 
-/// A small sparkle ring behind a heart as it pops into view.
 private struct RevealSparkle: View {
     let delay: Double
     let scale: CGFloat
@@ -900,8 +815,6 @@ private struct SquishStyle: ButtonStyle {
     }
 }
 
-// MARK: - Celebration
-
 private struct CelebrationCard: View {
     let target: Character
     let scale: CGFloat
@@ -914,7 +827,6 @@ private struct CelebrationCard: View {
         ZStack {
             Color.black.opacity(0.18).ignoresSafeArea()
 
-            // Big confetti burst behind the card.
             ForEach(0..<3, id: \.self) { index in
                 PopBurst(tint: BubbleTint.all[index + 1], diameter: 260 * scale)
             }
@@ -971,23 +883,19 @@ private struct CelebrationCard: View {
     }
 }
 
-// MARK: - Styling
-
 private struct BubbleTint {
     let fill: Color
     let rim: Color
 
     static let all: [BubbleTint] = [
-        BubbleTint(fill: Color(hex: 0xE2EEFC), rim: Color(hex: 0xA9C9EE)),   // blue
-        BubbleTint(fill: Color(hex: 0xFBE2E6), rim: Color(hex: 0xEDB1BC)),   // pink
-        BubbleTint(fill: Color(hex: 0xFDF2CF), rim: Color(hex: 0xEDCF7A)),   // yellow
-        BubbleTint(fill: Color(hex: 0xEDE4FA), rim: Color(hex: 0xC5AEEC)),   // purple
-        BubbleTint(fill: Color(hex: 0xE2F3DF), rim: Color(hex: 0xA9D6A2)),   // green
+        BubbleTint(fill: Color(hex: 0xE2EEFC), rim: Color(hex: 0xA9C9EE)),
+        BubbleTint(fill: Color(hex: 0xFBE2E6), rim: Color(hex: 0xEDB1BC)),
+        BubbleTint(fill: Color(hex: 0xFDF2CF), rim: Color(hex: 0xEDCF7A)),
+        BubbleTint(fill: Color(hex: 0xEDE4FA), rim: Color(hex: 0xC5AEEC)),
+        BubbleTint(fill: Color(hex: 0xE2F3DF), rim: Color(hex: 0xA9D6A2)),
     ]
 
-    /// Used for the little sparkle when a letter lands in its slot.
     static let landing = BubbleTint(fill: Color(hex: 0xE4F3E2), rim: Color(hex: 0x5DBB72))
-    /// Used for the sparkle when the hearts first appear.
     static let heartReveal = BubbleTint(fill: Color(hex: 0xFDE2DF), rim: Color(hex: 0xEE7B72))
 }
 
