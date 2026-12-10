@@ -41,8 +41,7 @@ struct RootView: View {
                     NavigationLink("21 · Tap the Letter") { TapTheLetterView() }
                     NavigationLink("22 · Truck Letter Game") { TruckGameView() }
                     NavigationLink("23 · Listen & Write") { ListenWriteView() }
-                    NavigationLink("24 · Sound Safari – Start") { SoundSafariStartView() }
-                    NavigationLink("25 · Sound Safari – End") { SoundSafariEndView() }
+                    NavigationLink("24 · Sound Safari") { SoundSafariView() }
                     NavigationLink("26 · Child Profile") { ChildProfileView() }
                 }
                 Section("ParentMode") {

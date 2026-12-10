@@ -26,7 +26,7 @@
 //                       08 ResponseRecord, 09 ScreenTime
 //   Stand-ins           AppSettings (+ PageTint), LearningProgress: what today's screens use
 //                       until "who is playing" (A6) exists
-//   Game state          TapTheLetterGame, SoundSafariSession (+ SafariWord), BubblePopGame
+//   Game state          TapTheLetterGame, SoundSafariSession, BubblePopGame
 
 import Foundation
 import Observation
@@ -839,161 +839,121 @@ final class TapTheLetterGame {
 
 // MARK: SoundSafariSession
 
-/// One word in the Sound Safari sentence.
-struct SafariWord: Identifiable, Equatable {
-    let id: Int
-    /// The word as written in the sentence, e.g. "dog."
-    let text: String
-
-    /// Only the letters, uppercased, in the order the child should say them: "dog." → D, O, G
-    var letters: [Character] {
-        text.uppercased().filter(\.isLetter).map { $0 }
-    }
-}
-
-/// Tracks where the child is in the Sound Safari sentence.
+/// Tracks the child's way through the Sound Safari sentence, one letter at a time.
 ///
-/// The UI only reads this state. The speech recogniser feeds it with
-/// `didHear(candidates:)` (one spoken letter) or `didHearWord(_:)` (a whole word).
+/// The highlight always moves forward: a right letter turns green, a wrong one red.
+/// The speech recogniser feeds it with `heard(_:)`; six quiet seconds call `skipLetter()`.
 @Observable
 final class SoundSafariSession {
-    /// A letter the child said that didn't match the one expected.
-    struct Mistake: Equatable {
-        /// Position in the current word of the letter they were trying to say.
-        let letterIndex: Int
-        /// What it sounded like instead.
-        let heard: Character
-        let id = UUID()
+    /// One letter of the sentence.
+    struct Letter: Identifiable, Equatable {
+        /// Position in the whole sentence: 0 is the T of "The".
+        let id: Int
+        /// Index of the word it belongs to.
+        let word: Int
+        /// The letter as written in the sentence ("T", "h", "e").
+        let shown: Character
+        /// nil until answered; then true (said right) or false (said wrong or skipped).
+        var isRight: Bool?
+
+        /// The letter in capitals, as the child names it.
+        var capital: Character { Character(shown.uppercased()) }
     }
 
-    enum Outcome {
-        case correct
-        case wrong
-        case wordComplete
-        /// Not a letter, or arrived while a celebration was playing.
-        case ignored
+    static let pangram = "The quick brown fox jumps over the lazy dog."
+
+    /// The sentence word by word, as written: "The", "quick", … "dog."
+    let words: [String]
+    /// Every letter of the sentence, in reading order.
+    private(set) var allLetters: [Letter]
+    /// Id of the letter to say now; nil once the sentence is finished.
+    private(set) var current: Int?
+    /// Whether the latest answer was right; nil before the first answer.
+    private(set) var lastAnswer: Bool?
+    /// Letters said right, in order, in capitals.
+    private(set) var correctLetters: [Character] = []
+    /// Letters said wrong or skipped, in order, in capitals.
+    private(set) var wrongLetters: [Character] = []
+
+    init(sentence: String = SoundSafariSession.pangram) {
+        words = sentence.split(separator: " ").map(String.init)
+        var letters: [Letter] = []
+        for (wordIndex, word) in words.enumerated() {
+            for character in word where character.isLetter {
+                letters.append(Letter(id: letters.count, word: wordIndex, shown: character))
+            }
+        }
+        allLetters = letters
+        current = letters.isEmpty ? nil : 0
     }
 
-    let words: [SafariWord]
+    var isFinished: Bool { current == nil }
 
-    private(set) var currentWordIndex = 0
-    /// How many letters of the current word have been said correctly.
-    private(set) var heardLetterCount = 0
-    private(set) var isFinished = false
-    /// The most recent wrong letter. Cleared after a moment or when the right letter is said.
-    private(set) var mistake: Mistake?
-    /// True for the short moment between finishing a word and moving to the next one.
-    private(set) var isCelebrating = false
-    /// Goes up by one every time a word is finished. Views use it to trigger celebrations.
-    private(set) var completedWordCount = 0
-    var isListening = false
+    /// Index of the word holding the highlight. Once the sentence is finished it is
+    /// `words.count`, one past the last word, so no word glows.
+    var currentWord: Int { current.map { allLetters[$0].word } ?? words.count }
 
-    init(sentence: String) {
-        words = sentence
-            .split(separator: " ")
-            .enumerated()
-            .map { SafariWord(id: $0.offset, text: String($0.element)) }
-    }
+    /// The letter to say now, in capitals.
+    var currentLetter: Character? { current.map { allLetters[$0].capital } }
 
-    var currentWord: SafariWord { words[currentWordIndex] }
+    /// How many letters were said right.
+    var score: Int { correctLetters.count }
 
-    var expectedLetter: Character? {
-        guard !isFinished, heardLetterCount < currentWord.letters.count else { return nil }
-        return currentWord.letters[heardLetterCount]
-    }
-
-    var isCurrentWordComplete: Bool {
-        heardLetterCount >= currentWord.letters.count
+    /// The letters of one word, in order. Empty for an index outside the sentence.
+    func letters(inWord word: Int) -> [Letter] {
+        allLetters.filter { $0.word == word }
     }
 
     // MARK: - Input
 
-    /// The child said something that sounds like one of `candidates`.
-    @discardableResult
-    func didHear(candidates: Set<Character>) -> Outcome {
-        guard !isCelebrating, let expected = expectedLetter, !candidates.isEmpty else { return .ignored }
-
-        if candidates.contains(expected) {
-            withAnimation(.spring(duration: 0.35, bounce: 0.35)) {
-                heardLetterCount += 1
-                mistake = nil
-            }
-            if isCurrentWordComplete {
-                celebrateWord()
-                return .wordComplete
-            }
-            return .correct
+    /// The recogniser wrote down `spoken`. If it sounds like a letter, it answers the current one.
+    ///
+    /// Words that aren't letters ("okay", "um", "the") are ignored, so chatter is never marked
+    /// wrong. Letters said quickly can arrive as one chunk in capitals ("TH"); each of them then
+    /// answers one letter in turn.
+    func heard(_ spoken: String) {
+        let single = LetterSoundMatcher.candidates(for: spoken)
+        if !single.isEmpty {
+            answer(with: single)
+            return
         }
-
-        let heard = candidates.sorted().first ?? expected
-        withAnimation(.spring(duration: 0.3, bounce: 0.2)) {
-            mistake = Mistake(letterIndex: heardLetterCount, heard: heard)
-        }
-        return .wrong
-    }
-
-    /// Convenience for a single known letter.
-    @discardableResult
-    func didHear(_ letter: Character) -> Outcome {
-        didHear(candidates: [Character(String(letter).uppercased())])
-    }
-
-    /// The child read the whole word (e.g. "the") instead of its letters. Counts as done.
-    func didHearWord(_ spoken: String) -> Outcome {
-        guard !isCelebrating, !isFinished,
-              LetterSoundMatcher.normalize(spoken) == LetterSoundMatcher.normalize(currentWord.text)
-        else { return .ignored }
-        withAnimation(.spring(duration: 0.35, bounce: 0.35)) {
-            heardLetterCount = currentWord.letters.count
-            mistake = nil
-        }
-        celebrateWord()
-        return .wordComplete
-    }
-
-    /// Removes the red "try again" state, but only if it is still the same mistake.
-    func clearMistake(_ id: UUID) {
-        guard mistake?.id == id else { return }
-        withAnimation(.easeOut(duration: 0.3)) { mistake = nil }
-    }
-
-    // MARK: - Progress
-
-    private func celebrateWord() {
-        withAnimation(.spring(duration: 0.45, bounce: 0.4)) {
-            isCelebrating = true
-            completedWordCount += 1
+        let letters = spoken.filter(\.isLetter)
+        guard (2...4).contains(letters.count), letters == letters.uppercased() else { return }
+        for letter in letters {
+            answer(with: [letter])
         }
     }
 
-    /// Moves the golden box to the next word once the celebration has played.
-    func advanceToNextWord() {
-        guard isCurrentWordComplete else { return }
-        if currentWordIndex + 1 < words.count {
-            withAnimation(.spring(duration: 0.75, bounce: 0.15)) {
-                isCelebrating = false
-                currentWordIndex += 1
-                heardLetterCount = 0
-                mistake = nil
-            }
-        } else {
-            withAnimation(.easeInOut(duration: 0.4)) {
-                isCelebrating = false
-                isFinished = true
-                isListening = false
-            }
-        }
+    /// Six quiet seconds: the current letter counts as wrong and the highlight moves on.
+    func skipLetter() {
+        answer(with: [])
     }
 
+    /// Back to the T of "The", with every letter unanswered.
     func restart() {
-        withAnimation(.spring(duration: 0.75, bounce: 0.15)) {
-            currentWordIndex = 0
-            heardLetterCount = 0
-            isFinished = false
-            isListening = false
-            isCelebrating = false
-            mistake = nil
+        for index in allLetters.indices {
+            allLetters[index].isRight = nil
         }
+        current = allLetters.isEmpty ? nil : 0
+        lastAnswer = nil
+        correctLetters = []
+        wrongLetters = []
+    }
+
+    /// Marks the current letter right when `candidates` contains it (otherwise wrong)
+    /// and moves the highlight to the next letter.
+    private func answer(with candidates: Set<Character>) {
+        guard let index = current else { return }
+        let letter = allLetters[index].capital
+        let isRight = candidates.contains(letter)
+        allLetters[index].isRight = isRight
+        lastAnswer = isRight
+        if isRight {
+            correctLetters.append(letter)
+        } else {
+            wrongLetters.append(letter)
+        }
+        current = index + 1 < allLetters.count ? index + 1 : nil
     }
 }
 

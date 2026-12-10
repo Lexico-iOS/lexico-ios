@@ -23,15 +23,17 @@ enum LetterSoundMatcher {
         String(word.lowercased().filter { $0.isLetter })
     }
 
-    /// Words to bias the recogniser towards for one sentence word:
-    /// each letter, its spoken name, and the word itself.
-    static func hints(for word: SafariWord) -> [String] {
+    /// Words to bias the recogniser towards for a piece of text: each of its letters and
+    /// that letter's spoken name ("T", "tee", "H", "aitch", …), each listed once.
+    /// Whole words are left out, so the recogniser isn't nudged to write "the" for "tee".
+    static func hints(for text: String) -> [String] {
         var result: [String] = []
-        for letter in word.letters {
+        var seen: Set<Character> = []
+        for letter in text.uppercased() where letter.isLetter {
+            guard seen.insert(letter).inserted else { continue }
             result.append(String(letter))
             if let name = letterNames[letter] { result.append(name) }
         }
-        result.append(normalize(word.text))
         return result
     }
 
