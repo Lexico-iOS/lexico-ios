@@ -1,12 +1,5 @@
-// 28 · Parent Sidebar
-// Figma: Group 175 / 176 / 182 (page "version 2")
-//
-// The parent area: the sidebar on the left switches between Dashboard,
-// Units, Activities and Settings. "Switch to Child Mode" leaves the parent area.
-
 import SwiftUI
 
-/// The parent area after Parent Access (27).
 struct ParentAreaView: View {
     var start: ParentSidebar.Item = .dashboard
     var onExit: (() -> Void)? = nil
@@ -33,7 +26,6 @@ struct ParentAreaView: View {
     }
 }
 
-/// Screen 28 in the screen list: the parent area, starting on the Dashboard.
 struct ParentSidebarView: View {
     var body: some View {
         ParentAreaView()

@@ -1,13 +1,6 @@
-// 33 · Feedback Thanks
-// Figma: Frame 139 (page "version 2")
-//
-// Shown after a parent taps "We tried it" on an activity (31). It only says what was
-// really saved: that the activity was marked as tried.
-
 import SwiftUI
 
 struct FeedbackThanksView: View {
-    /// The activity that was just marked as tried (nil when opened on its own).
     var activityTitle: String? = nil
     var onBack: (() -> Void)? = nil
     var onDashboard: (() -> Void)? = nil

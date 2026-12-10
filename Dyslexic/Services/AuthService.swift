@@ -9,6 +9,17 @@ import Security
 /// • DEMO ONLY: the fixed login "123" / "123" also works, so the app can be shown without
 ///   making an account. Remove `demoUser` / `demoPassword` before a real release.
 enum AuthService {
+    // MARK: - Parent Mode passcode (used by 27 Parent Access)
+
+    /// How many numbers the Parent Mode passcode has.
+    static let passcodeLength = 3
+    /// DEMO ONLY: fixed passcode until a real parent passcode can be set. Remove before a real release.
+    private static let passcode = "123"
+
+    static func checkPasscode(_ code: String) -> Bool {
+        code == passcode
+    }
+
     private static let demoUser = "123"
     private static let demoPassword = "123"
 

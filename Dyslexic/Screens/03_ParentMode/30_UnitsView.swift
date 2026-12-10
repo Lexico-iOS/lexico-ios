@@ -1,9 +1,3 @@
-// 30 · Units (Parent Mode)
-// Its own page in the parent sidebar: the course units and the letters of Unit 1.
-// • Unit 1 · Alphabet: a big card with real progress (LearningProgress): progress bar,
-//   next letter, and every letter as a tile (Done / Up next / Not started).
-// • Units 2 and 3 are locked: each opens when the unit before it is finished.
-
 import SwiftUI
 
 struct UnitsView: View {
@@ -17,8 +11,6 @@ struct UnitsView: View {
             lockedUnits(s)
         }
     }
-
-    // MARK: - Unit 1
 
     private var done: Int { progress.completed.count }
     private var total: Int { LearningProgress.unitLetters.count }
@@ -52,7 +44,6 @@ struct UnitsView: View {
                     .background(Capsule().fill(.white))
             }
 
-            // Progress bar
             VStack(alignment: .leading, spacing: 10 * s) {
                 HStack {
                     Text("\(done) of \(total) letters finished")
@@ -78,7 +69,6 @@ struct UnitsView: View {
                 .accessibilityHidden(true)
             }
 
-            // Letters
             HStack(spacing: 14 * s) {
                 ForEach(LearningProgress.unitLetters, id: \.self) { letter in
                     letterTile(letter, s: s)
@@ -124,8 +114,6 @@ struct UnitsView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Letter \(String(letter)), \(isDone ? "finished" : isNext ? "up next" : "not started")")
     }
-
-    // MARK: - Locked units
 
     private func lockedUnits(_ s: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 16 * s) {
