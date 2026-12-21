@@ -908,18 +908,34 @@ final class SoundSafariSession {
 
     /// The recogniser wrote down `spoken`. If it sounds like a letter, it answers the current one.
     ///
-    /// Words that aren't letters ("okay", "um", "the") are ignored, so chatter is never marked
-    /// wrong. Letters said quickly can arrive as one chunk in capitals ("TH"); each of them then
-    /// answers one letter in turn.
+    /// • Reading the whole glowing word ("quick") counts as right for each of its letters not
+    ///   answered yet.
+    /// • Letters said quickly can arrive as one chunk in capitals ("TH"). They count only when
+    ///   they are exactly the next letters of the glowing word; any other chunk ("OK", which is
+    ///   how the recogniser often writes "okay") is ignored, so chatter is never marked wrong.
+    /// • Other words that aren't letters ("okay", "um", "brown") are ignored too.
     func heard(_ spoken: String) {
+        guard let index = current else { return }
+        let word = allLetters[index].word
+        let remaining = String(allLetters[index...].prefix { $0.word == word }.map(\.capital))
+        let said = spoken.filter(\.isLetter)
+
+        if said.count > 1, said.uppercased() == String(letters(inWord: word).map(\.capital)) {
+            while let next = current, allLetters[next].word == word {
+                answer(with: [allLetters[next].capital])
+            }
+            return
+        }
+
         let single = LetterSoundMatcher.candidates(for: spoken)
         if !single.isEmpty {
             answer(with: single)
             return
         }
-        let letters = spoken.filter(\.isLetter)
-        guard (2...4).contains(letters.count), letters == letters.uppercased() else { return }
-        for letter in letters {
+
+        guard (2...4).contains(said.count), said == said.uppercased(),
+              remaining.hasPrefix(said) else { return }
+        for letter in said {
             answer(with: [letter])
         }
     }

@@ -16,6 +16,20 @@ What's here today:
 | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | How we work together |
 | `.gitignore` | Keeps build output, signing assets and `.env` files out of git |
 
+## Running the app
+
+1. Open `Dyslexic.xcodeproj` in Xcode and pick an iPad simulator or device.
+2. Create `Dyslexic/Config/Secrets.swift` (make the `Config` folder if it isn't there). It's in `.gitignore`, so never commit it:
+
+   ```swift
+   enum Secrets {
+       static let sarvamAPIKey = "" // ask the team lead for the key
+   }
+   ```
+
+   With an empty key the app still runs; only Sarvam voices are off.
+3. Run with ⌘R. Speech (Sound Safari) needs Dictation on: Settings → General → Keyboard → Enable Dictation.
+
 ## Working with Claude Code
 
 Open the repository in Claude Code and the skills in `.claude/skills/` load automatically. These are the most useful for this app:
