@@ -44,6 +44,9 @@ final class SpeechRecognizer {
     /// Each recognition task gets an id so late callbacks from an old task are ignored.
     @ObservationIgnored private var taskGeneration = 0
     @ObservationIgnored private var consecutiveFailures = 0
+    /// Set when the on-device speech model can't start (for example it isn't downloaded yet).
+    /// From then on this listener uses Apple's online recognition instead.
+    @ObservationIgnored private var onDeviceFailed = false
 
     // MARK: - Permissions
 
@@ -99,7 +102,9 @@ final class SpeechRecognizer {
         request.shouldReportPartialResults = true
         request.contextualStrings = hints
         request.addsPunctuation = false
-        if recognizer.supportsOnDeviceRecognition {
+        // On-device keeps the child's voice on the iPad, so prefer it. If its model can't start,
+        // fall back to online recognition instead of failing every time.
+        if recognizer.supportsOnDeviceRecognition && !onDeviceFailed {
             request.requiresOnDeviceRecognition = true
         }
         self.request = request
@@ -148,15 +153,31 @@ final class SpeechRecognizer {
         taskGeneration += 1
         let generation = taskGeneration
         reportedWordCount = 0
-        task = Self.makeTask(recognizer: recognizer, request: request) { [weak self] words, isFinal, failed in
+        task = Self.makeTask(recognizer: recognizer, request: request) { [weak self] words, isFinal, failed, recognizerBroken in
             Task { @MainActor in
-                self?.handle(words: words, isFinal: isFinal, failed: failed, generation: generation)
+                self?.handle(words: words, isFinal: isFinal, failed: failed,
+                             recognizerBroken: recognizerBroken, generation: generation)
             }
         }
     }
 
-    private func handle(words: [String], isFinal: Bool, failed: Bool, generation: Int) {
+    private func handle(words: [String], isFinal: Bool, failed: Bool, recognizerBroken: Bool, generation: Int) {
         guard generation == taskGeneration, state == .listening else { return }
+
+        // The speech model couldn't start. Try online recognition once; if that can't start
+        // either, say what to fix instead of "I couldn't hear anything".
+        if recognizerBroken {
+            if !onDeviceFailed {
+                Self.log.info("Speech recognizer couldn't start on-device; trying online recognition")
+                onDeviceFailed = true
+                start(hints: hints)
+            } else {
+                Self.log.error("Speech recognizer couldn't start at all")
+                stop()
+                state = .unavailable("Speech isn't set up on this iPad. Turn on Dictation in Settings → General → Keyboard, then try again.")
+            }
+            return
+        }
         Self.log.debug("Heard: \(words.joined(separator: " ")) final=\(isFinal) failed=\(failed)")
 
         if !words.isEmpty { consecutiveFailures = 0 }
@@ -216,11 +237,17 @@ final class SpeechRecognizer {
     nonisolated private static func makeTask(
         recognizer: SFSpeechRecognizer,
         request: SFSpeechAudioBufferRecognitionRequest,
-        onUpdate: @escaping @Sendable ([String], Bool, Bool) -> Void
+        onUpdate: @escaping @Sendable ([String], Bool, Bool, Bool) -> Void
     ) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, error in
+            let nsError = error as NSError?
+            if let nsError {
+                log.error("Recognition error \(nsError.domain, privacy: .public) \(nsError.code): \(nsError.localizedDescription, privacy: .public)")
+            }
+            // kLSRErrorDomain 300 = "Failed to initialize recognizer": the speech model isn't ready.
+            let recognizerBroken = nsError?.domain == "kLSRErrorDomain" && nsError?.code == 300
             let words = result?.bestTranscription.segments.map(\.substring) ?? []
-            onUpdate(words, result?.isFinal ?? false, error != nil)
+            onUpdate(words, result?.isFinal ?? false, error != nil, recognizerBroken)
         }
     }
 
