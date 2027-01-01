@@ -1,26 +1,35 @@
 import SwiftUI
 
+/// 07 · Listen & Match (lesson, Play). Hear a letter's name and pick that letter, three rounds.
+/// - The voice asks "Listen. Which letter is it?" and says the letter; the speakers ask again.
+/// - Right: the tile turns green and the voice says "Yes! That's …"; the green panel with Next task comes once that
+///   line has been heard.
+/// - Wrong: the tile wobbles orange and the voice says "Almost! Listen again." and the letter; no lives are lost.
+///   After two wrong answers the right tile glows as a hint. While the voice is talking, a wrong tap only wobbles:
+///   it doesn't restart the voice and doesn't count.
+/// Every counted answer goes into PracticeLog.
+/// Look: the team's Figma (frame 920:2368), see CommonElements.swift. Voices: VoicePack (recorded clips).
 struct ListenMatchView: View {
     enum Feedback: Equatable { case right, wrong }
 
+    /// Opens on a right or wrong answer (screens 08 and 09).
     var startWith: Feedback? = nil
     var onFinish: (() -> Void)? = nil
 
-    @Environment(\.dismiss) private var dismiss
-    @State private var speech = SpeechService.shared
+    private enum Answer { case none, correct, wrong }
 
+    @Environment(\.dismiss) private var dismiss
     @State private var round = 0
-    @State private var rightCount = 0
+    @State private var answer: Answer = .none
     @State private var picked: String?
-    @State private var feedback: Feedback?
-    @State private var hearts = 3
-    @State private var heartsVisible = false
-    @State private var playing = false
-    @State private var shake = 0
-    @State private var hop = 0
+    @State private var misses = 0
+    @State private var shake: CGFloat = 0
+    @State private var talking = false     // true while the voice plays
+    @State private var canGoOn = false     // true once "Yes! That's …" has been heard: Next task shows
     @State private var goNext = false
-    @State private var flow: Task<Void, Never>?
     @State private var showIntro = true
+    @State private var talkTimer: Task<Void, Never>?
+    @State private var nextStep: Task<Void, Never>?
 
     private struct Round { let target: String; let options: [String] }
     private static let rounds = [
@@ -28,430 +37,269 @@ struct ListenMatchView: View {
         Round(target: "a", options: ["a", "e", "c", "o"]),
         Round(target: "d", options: ["b", "d", "p", "q"]),
     ]
-    private static let sounds = ["a": "ah", "b": "buh", "c": "kuh", "d": "duh", "e": "eh", "o": "oh", "p": "puh", "q": "kwuh"]
 
     private var current: Round { Self.rounds[round] }
+    private var target: String { current.target }
 
+    // The Figma look (frame 920:2368) on its 1366 × 1024 canvas.
     var body: some View {
-        GeometryReader { geo in
-            let s = min(geo.size.width / 1366, geo.size.height / 1024)
-            ZStack(alignment: .bottom) {
-                Palette.background.ignoresSafeArea()
+        ZStack {
+            CreamBackground()
+            DesignCanvas {
+                CreamLessonTopBar { dismiss() }
 
-                VStack(spacing: 0) {
-                    topBar(s)
-                        .padding(.horizontal, 32 * s)
-                        .padding(.top, 24 * s)
-                    header(s)
-                        .padding(.top, 10 * s)
-                        .padding(.leading, 120 * s)
-                    Spacer(minLength: 0)
-                    HStack(spacing: 170 * s) { bigListenButton(s).introTarget(); tiles(s) }
-                    Spacer(minLength: 0)
-                    Color.clear.frame(height: 150 * s)
+                // The boy at the top left. There is no speech bubble: the heading holds the line.
+                Image(answer == .wrong ? "BoyWorried" : "BoyMascot")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 230, height: 250)
+                    .place(32, 186)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("LISTEN & MATCH").font(Figma.text(18)).foregroundStyle(Figma.creamInk2)
+                    Text(heading).font(Figma.text(36)).foregroundStyle(Figma.creamInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(width: 610, alignment: .leading)
+                .place(283, 204)
 
-                if let feedback {
-                    AnswerFeedbackBar(isRight: feedback == .right,
-                                      subtitle: feedback == .right ? "\(rightCount) right so far" : "Listen again — you've got this!",
-                                      s: s) {
-                        if feedback == .right { nextTask() } else { tryAgain() }
+                // The small speaker plays the line again.
+                Button(action: hear) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(Figma.skyLip)
+                        .frame(width: 58, height: 58)
+                        .background(Circle().fill(Figma.skySoft))
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Hear it again")
+                .place(916, 206)
+
+                Button(action: hear) {
+                    VStack(spacing: 14) {
+                        SpeakerGlyph(size: 84)
+                        Text(answer == .wrong ? "Listen again" : "Tap to hear").font(Figma.text(22))
                     }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .zIndex(1)
+                    .foregroundStyle(.white)
+                    .padding(.top, 20)
+                }
+                .buttonStyle(FigmaKeyStyle(face: Figma.sky, lip: Figma.skyLip, depth: 14, width: 266, height: 266))
+                .accessibilityLabel("Tap to hear the letter")
+                .introTarget()
+                .place(253, 451)
+
+                tiles.frame(width: 450).id(round).place(711, 399)
+
+                if answer == .wrong {
+                    NoLivesLostNote().frame(width: 450).place(711, 770)
+                }
+
+                if answer == .correct && canGoOn {
+                    CreamSuccessPanel(title: "Great listening!", subtitle: "That’s \(target).", action: nextTask)
                 }
             }
-            .animation(.spring(duration: 0.55, bounce: 0.38), value: feedback)
         }
+        .animation(.easeInOut(duration: 0.25), value: answer)
+        .animation(.easeInOut(duration: 0.25), value: canGoOn)
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $goNext) { PicturePuzzleView() }
-        .sensoryFeedback(.success, trigger: rightCount)
-        .sensoryFeedback(.impact(weight: .light), trigger: shake)
-        .task { await start() }
+        .sensoryFeedback(.success, trigger: answer) { _, new in new == .correct }
+        .onAppear(perform: openOnAnswer)
         .activityIntro($showIntro,
                        message: "Tap to hear, then pick the letter!",
-                       voice: "Tap the big button to hear a sound. Then tap the letter that makes it.") {
-            playSound()
+                       voice: "Tap the big button to hear a letter. Then tap that letter.") {
+            askQuestion()
         }
         .onDisappear {
-            flow?.cancel()
-            speech.stop()
+            talkTimer?.cancel()
+            nextStep?.cancel()
+            VoicePack.shared.stop()
         }
     }
 
-    private func topBar(_ s: CGFloat) -> some View {
-        HStack(spacing: 18 * s) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: TextSize.scaled(22 * s), weight: .bold))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 60 * s, height: 60 * s)
-                    .background(RoundedRectangle(cornerRadius: 16 * s, style: .continuous).fill(.white))
-                    .shadow(color: .black.opacity(0.06), radius: 6 * s, y: 3 * s)
-            }
-            .buttonStyle(Squish())
-            .accessibilityLabel("Back")
-
-            Spacer()
-
-            HStack(spacing: 10 * s) {
-                ForEach(0..<3, id: \.self) { i in
-                    Image(systemName: i < hearts ? "heart.fill" : "heart")
-                        .font(.system(size: TextSize.scaled(34 * s), weight: .bold))
-                        .foregroundStyle(i < hearts ? Palette.heart : Palette.heartEmpty)
-                        .contentTransition(.symbolEffect(.replace))
-                        .scaleEffect(heartsVisible ? 1 : 0.01)
-                        .opacity(heartsVisible ? 1 : 0)
-                        .animation(.spring(duration: 0.5, bounce: 0.5).delay(heartsVisible ? Double(i) * 0.12 : 0), value: heartsVisible)
-                }
-            }
-            .accessibilityElement()
-            .accessibilityLabel(heartsVisible ? "\(hearts) hearts left" : "")
-            .accessibilityHidden(!heartsVisible)
-        }
-    }
-
-    private func header(_ s: CGFloat) -> some View {
-        HStack(alignment: .center, spacing: 30 * s) {
-            Image(feedback == .wrong ? "BoyWorried" : "BoyMascot")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 250 * s)
-                .keyframeAnimator(initialValue: BoyMove(), trigger: hop) { content, m in
-                    content.offset(y: m.lift).rotationEffect(.degrees(m.tilt), anchor: .bottom)
-                } keyframes: { _ in
-                    KeyframeTrack(\.lift) {
-                        CubicKeyframe(-34, duration: 0.2)
-                        CubicKeyframe(0, duration: 0.2)
-                        CubicKeyframe(-12, duration: 0.14)
-                        CubicKeyframe(0, duration: 0.14)
-                    }
-                    KeyframeTrack(\.tilt) {
-                        CubicKeyframe(-5, duration: 0.2)
-                        CubicKeyframe(5, duration: 0.2)
-                        CubicKeyframe(0, duration: 0.28)
-                    }
-                }
-                .keyframeAnimator(initialValue: 0.0, trigger: shake) { content, x in
-                    content.rotationEffect(.degrees(x), anchor: .bottom)
-                } keyframes: { _ in
-                    KeyframeTrack {
-                        CubicKeyframe(-4, duration: 0.12)
-                        CubicKeyframe(4, duration: 0.14)
-                        CubicKeyframe(-2, duration: 0.12)
-                        CubicKeyframe(0, duration: 0.12)
-                    }
-                }
-                .animation(.easeInOut(duration: 0.2), value: feedback)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 8 * s) {
-                Text("LISTEN & MATCH")
-                    .font(.system(size: TextSize.scaled(15 * s), weight: .heavy, design: .rounded))
-                    .tracking(1 * s)
-                    .foregroundStyle(Palette.label)
-                HStack(spacing: 22 * s) {
-                    Text("Which letter makes this sound?")
-                        .font(.system(size: TextSize.scaled(34 * s), weight: .bold, design: .rounded))
-                        .foregroundStyle(Palette.ink)
-                    Button(action: playSound) {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: TextSize.scaled(20 * s), weight: .bold))
-                            .foregroundStyle(Palette.blue)
-                            .frame(width: 60 * s, height: 60 * s)
-                            .background(Circle().fill(Palette.blueSoft))
-                    }
-                    .buttonStyle(Squish())
-                    .accessibilityLabel("Hear the sound again")
-                }
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func bigListenButton(_ s: CGFloat) -> some View {
-        Button(action: playSound) {
-            VStack(spacing: 10 * s) {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: TextSize.scaled(64 * s), weight: .bold))
-                    .symbolEffect(.variableColor.iterative, options: .repeating, isActive: playing)
-                Text("Tap to hear")
-                    .font(.system(size: TextSize.scaled(20 * s), weight: .bold, design: .rounded))
-            }
-            .foregroundStyle(.white)
-            .frame(width: 265 * s, height: 265 * s)
-            .background(
-                ZStack {
-                    Circle().fill(Palette.blueDeep).offset(y: 12 * s)
-                    Circle().fill(LinearGradient(colors: [Palette.blueTop, Palette.blueMid], startPoint: .top, endPoint: .bottom))
-                }
-            )
-            .scaleEffect(playing ? 1.05 : 1)
-            .animation(.spring(duration: 0.4, bounce: 0.4), value: playing)
-        }
-        .buttonStyle(Squish())
-        .accessibilityLabel("Tap to hear the sound")
-    }
-
-    private func tiles(_ s: CGFloat) -> some View {
+    /// The choices, two to a row.
+    private var tiles: some View {
         let options = current.options
-        return VStack(spacing: 20 * s) {
-            ForEach(0..<2, id: \.self) { row in
-                HStack(spacing: 28 * s) {
-                    ForEach(0..<2, id: \.self) { col in
-                        let letter = options[row * 2 + col]
-                        LetterOption(letter: letter, state: state(of: letter),
-                                     shake: picked == letter ? shake : 0, s: s) {
-                            choose(letter)
+        return VStack(spacing: 16) {
+            ForEach(Array(stride(from: 0, to: options.count, by: 2)), id: \.self) { start in
+                HStack(spacing: 28) {
+                    ForEach(options[start..<min(start + 2, options.count)], id: \.self) { choice in
+                        Button { tap(choice) } label: {
+                            CreamTile(letter: choice, state: state(for: choice))
                         }
+                        .buttonStyle(PressScaleStyle())
+                        .modifier(FigmaWobble(animatableData: choice == picked ? shake : 0))
+                        .allowsHitTesting(answer != .correct)
                     }
                 }
             }
         }
-        .id(round)
         .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 
-    private func state(of letter: String) -> LetterOption.TileState {
-        guard picked == letter, let feedback else { return feedback == nil ? .normal : .quiet }
-        return feedback == .right ? .right : .wrong
-    }
-
-    private func start() async {
-        var lines: [String] = []
-        for r in Self.rounds {
-            for o in r.options { lines.append(rightLine(o)); lines.append(wrongLine(o)) }
-            lines.append(soundLine(r.target))
-        }
-        speech.prefetch(lines: lines)
-        if let startWith {
-            picked = startWith == .right ? current.target : current.options.first { $0 != current.target }
-            if startWith == .wrong { heartsVisible = true; hearts = 2 } else { rightCount = 1 }
-            feedback = startWith
-            showIntro = false
-            return
+    /// What the voice says, shown as the heading. Before the answer it never shows the letter.
+    private var heading: String {
+        switch answer {
+        case .none: "Listen. Which letter is it?"
+        case .correct: "Yes! That’s \(target)!"
+        case .wrong: "Almost! Listen again."
         }
     }
 
-    private func playSound() {
-        guard feedback == nil else { return }
-        run {
-            playing = true
-            speech.say(soundLine(current.target))
-            await waitForSpeech()
-            playing = false
+    private func state(for choice: String) -> CreamTile.TileState {
+        switch answer {
+        case .correct: return choice == target ? .correct : .faded
+        case .wrong where choice == picked: return .wrong
+        default: return misses >= 2 && choice == target ? .hint : .normal
         }
     }
 
-    private func choose(_ letter: String) {
-        guard feedback == nil else { return }
-        picked = letter
-        PracticeLog.shared.record(correct: letter == current.target, letter: current.target.first)
-        if letter == current.target {
-            rightCount += 1
-            hop += 1
-            feedback = .right
-            run { speech.say(rightLine(letter)) }
+    /// Screens 08 and 09 open on a right or a wrong answer, without the intro.
+    private func openOnAnswer() {
+        guard let startWith else { return }
+        showIntro = false
+        if startWith == .right {
+            answer = .correct
+            canGoOn = true
         } else {
-            shake += 1
-            if !heartsVisible {
-                heartsVisible = true
-            } else {
-                withAnimation(.spring(duration: 0.4, bounce: 0.5)) { hearts = max(hearts - 1, 0) }
-            }
-            feedback = .wrong
-            run { speech.say(wrongLine(letter)) }
+            answer = .wrong
+            picked = current.options.first { $0 != target }
+            misses = 1
         }
     }
 
-    private func tryAgain() {
-        feedback = nil
-        picked = nil
-        playSound()
+    /// Plays clips in order and marks the voice as talking until they finish. Returns how long that takes.
+    @discardableResult
+    private func say(_ clips: [String]) -> Double {
+        let seconds = VoicePack.shared.say(clips)
+        talking = true
+        talkTimer?.cancel()
+        talkTimer = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            talking = false
+        }
+        return seconds
+    }
+
+    /// "Listen. Which letter is it?" and the letter. The letter is never written before the answer.
+    private func askQuestion() {
+        say(["vo_which_letter", "name_\(target)"])
+    }
+
+    /// "Yes! That's …". Next task comes only when it has been heard to the end.
+    private func praise() {
+        let seconds = say(["vo_yes_thats", "name_\(target)"])
+        guard !canGoOn else { return }
+        nextStep?.cancel()
+        nextStep = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            withAnimation { canGoOn = true }
+        }
+    }
+
+    private func hear() {
+        guard !showIntro else { return }
+        if answer == .correct { praise() } else { askQuestion() }
+    }
+
+    private func tap(_ choice: String) {
+        guard answer != .correct, !showIntro else { return }
+        if choice == target {
+            PracticeLog.shared.record(correct: true, letter: target.first)
+            answer = .correct
+            praise()
+        } else {
+            picked = choice
+            withAnimation(.linear(duration: 0.4)) { shake += 1 }
+            // While the voice is talking, a wrong tap only wobbles: it doesn't restart the voice or count as a miss.
+            guard !talking else { return }
+            PracticeLog.shared.record(correct: false, letter: target.first)
+            misses += 1
+            answer = .wrong
+            say(["sfx_wrong", "vo_almost_listen", "name_\(target)"])
+        }
     }
 
     private func nextTask() {
         guard round < Self.rounds.count - 1 else {
-            speech.stop()
+            VoicePack.shared.stop()
             if let onFinish { onFinish() } else { goNext = true }
             return
         }
-        feedback = nil
+        answer = .none
         picked = nil
+        misses = 0
+        canGoOn = false
         withAnimation(.spring(duration: 0.5, bounce: 0.3)) { round += 1 }
-        run {
+        talkTimer?.cancel()
+        talkTimer = Task {
             try? await Task.sleep(for: .seconds(0.5))
             guard !Task.isCancelled else { return }
-            playing = true
-            speech.say(soundLine(current.target))
-            await waitForSpeech()
-            playing = false
+            askQuestion()
         }
     }
-
-    private func run(_ work: @escaping @MainActor () async -> Void) {
-        flow?.cancel()
-        playing = false
-        flow = Task { await work() }
-    }
-
-    private func waitForSpeech() async {
-        try? await Task.sleep(for: .milliseconds(250))
-        var waited = 0
-        while speech.isBusy, waited < 80, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(100))
-            waited += 1
-        }
-    }
-
-    private func soundLine(_ l: String) -> String { "\(Self.sounds[l] ?? l)." }
-    private func rightLine(_ l: String) -> String { "Yes! \(l) says \(Self.sounds[l] ?? l)!" }
-    private func wrongLine(_ l: String) -> String { "Oopsie! That one is \(l). Let's listen again!" }
 }
 
-private struct LetterOption: View {
-    enum TileState { case normal, right, wrong, quiet }
+/// A letter tile in the Figma look: cream on a beige lip; green when right, orange when wrong, glowing as a hint.
+private struct CreamTile: View {
+    enum TileState { case normal, correct, wrong, hint, faded }
 
     let letter: String
     let state: TileState
-    let shake: Int
-    let s: CGFloat
-    let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(letter)
-                .font(.system(size: TextSize.scaled(80 * s), weight: .bold, design: .rounded))
-                .foregroundStyle(ink)
-                .frame(width: 212 * s, height: 165 * s)
-                .background(
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 24 * s, style: .continuous)
-                            .fill(shade)
-                            .offset(y: 6 * s)
-                        RoundedRectangle(cornerRadius: 24 * s, style: .continuous)
-                            .fill(fill)
-                    }
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24 * s, style: .continuous)
-                        .strokeBorder(border, lineWidth: 3 * s)
-                )
-                .overlay { if state == .right { Sparkles(s: s) } }
-        }
-        .buttonStyle(Squish())
-        .opacity(state == .quiet ? 0.55 : 1)
-        .keyframeAnimator(initialValue: 0.0, trigger: shake) { content, x in
-            content.offset(x: x).rotationEffect(.degrees(x * 0.4))
-        } keyframes: { _ in
-            KeyframeTrack {
-                CubicKeyframe(-14, duration: 0.08)
-                CubicKeyframe(11, duration: 0.09)
-                CubicKeyframe(-7, duration: 0.09)
-                CubicKeyframe(3, duration: 0.08)
-                CubicKeyframe(0, duration: 0.08)
-            }
-        }
-        .scaleEffect(state == .right ? 1.06 : 1)
-        .animation(.spring(duration: 0.4, bounce: 0.5), value: state)
-        .accessibilityLabel("Letter \(letter)")
+        let shape = RoundedRectangle(cornerRadius: 37, style: .continuous)
+        Text(letter)
+            .font(Figma.letter(96))
+            .foregroundStyle(textColor)
+            .frame(width: 211, height: 157)
+            .background(shape.fill(faceColor))
+            .overlay(shape.strokeBorder(borderColor, lineWidth: state == .hint ? 5 : 4))
+            .background(shape.fill(lipColor).offset(y: state == .faded ? 0 : 9))
+            .padding(.bottom, 9)
+            .shadow(color: state == .hint ? Figma.hint.opacity(0.8) : .clear, radius: 16)
+            .opacity(state == .faded ? 0.5 : 1)
+            .contentShape(shape)
+            .accessibilityLabel("Letter \(letter)")
     }
 
-    private var fill: Color {
+    private var faceColor: Color {
         switch state {
-        case .right: Palette.rightFill
-        case .wrong: Palette.wrongFill
-        default: Palette.tile
+        case .correct: Figma.okTileFace
+        case .wrong: Figma.oopsSoft
+        default: Figma.creamFace
         }
     }
-    private var border: Color {
+
+    private var borderColor: Color {
         switch state {
-        case .right: Palette.rightBorder
-        case .wrong: Palette.wrongBorder
-        default: Palette.tileBorder
+        case .correct: Figma.okTileLine
+        case .wrong: Figma.oops
+        case .hint: Figma.hint
+        default: Figma.creamLine
         }
     }
-    private var shade: Color {
+
+    private var lipColor: Color {
         switch state {
-        case .right: Palette.rightBorder
-        case .wrong: Palette.wrongBorder
-        default: Palette.tileShade
+        case .correct: Figma.okTileLip
+        case .wrong: Figma.oops
+        default: Figma.creamLine
         }
     }
-    private var ink: Color {
+
+    private var textColor: Color {
         switch state {
-        case .right: Palette.rightInk
-        case .wrong: Palette.wrongInk
-        default: Palette.ink
+        case .correct: Figma.okTileLetter
+        case .wrong: Figma.oops
+        default: Figma.creamInk
         }
     }
-}
-
-private struct BoyMove {
-    var lift: CGFloat = 0
-    var tilt: Double = 0
-}
-
-private struct Sparkles: View {
-    let s: CGFloat
-    @State private var go = false
-
-    var body: some View {
-        ZStack {
-            ForEach(0..<10, id: \.self) { i in
-                let angle = Double(i) / 10 * 2 * .pi
-                Image(systemName: i.isMultiple(of: 3) ? "circle.fill" : "star.fill")
-                    .font(.system(size: TextSize.scaled((i.isMultiple(of: 3) ? 10 : 18) * s)))
-                    .foregroundStyle([Color(hex: 0xF2C94C), Color(hex: 0x74C163), Color(hex: 0x7BAEE5)][i % 3])
-                    .offset(x: go ? cos(angle) * 140 * s : 0, y: go ? sin(angle) * 120 * s : 0)
-                    .scaleEffect(go ? 1 : 0.3)
-                    .opacity(go ? 0 : 1)
-            }
-        }
-        .allowsHitTesting(false)
-        .onAppear { withAnimation(.easeOut(duration: 0.8)) { go = true } }
-    }
-}
-
-private struct Squish: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.spring(duration: 0.2, bounce: 0.4), value: configuration.isPressed)
-    }
-}
-
-private enum Palette {
-    static let background = Color(hex: 0xF6F1E6)
-    static let ink = Color(hex: 0x2B2B2B)
-    static let label = Color(hex: 0x8A8577)
-    static let blue = Color(hex: 0x4A7BC8)
-    static let blueSoft = Color(hex: 0xDDE8F5)
-    static let blueTop = Color(hex: 0x86B6EA)
-    static let blueMid = Color(hex: 0x6FA3DF)
-    static let blueDeep = Color(hex: 0x4E86C9)
-    static let heart = Color(hex: 0xEE7B72)
-    static let heartEmpty = Color(hex: 0xD3CCC0)
-    static let tile = Color(hex: 0xFDFBF3)
-    static let tileBorder = Color(hex: 0xE5DFCF)
-    static let tileShade = Color(hex: 0xE2D9C3)
-    static let rightFill = Color(hex: 0xE1F0D8)
-    static let rightBorder = Color(hex: 0x8DC27A)
-    static let rightInk = Color(hex: 0x5C9548)
-    static let wrongFill = Color(hex: 0xF4D3CE)
-    static let wrongBorder = Color(hex: 0xE39A8E)
-    static let wrongInk = Color(hex: 0x8A3A32)
-    static let rightSheet = Color(hex: 0xE3EED9)
-    static let rightBadge = Color(hex: 0x6BA35A)
-    static let rightText = Color(hex: 0x4E7A3E)
-    static let rightButton = Color(hex: 0x8DB873)
-    static let rightButtonShade = Color(hex: 0x5F8A4C)
-    static let wrongSheet = Color(hex: 0xF8DFD9)
-    static let wrongBadge = Color(hex: 0xEB8B7B)
-    static let wrongText = Color(hex: 0xC4554A)
-    static let wrongButton = Color(hex: 0xEC8E7E)
-    static let wrongButtonShade = Color(hex: 0xC9675A)
 }
 
 #Preview(traits: .landscapeLeft) {
